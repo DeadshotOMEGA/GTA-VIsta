@@ -1,26 +1,26 @@
-//! Path tokens (`{exe}`, `{mods}`, `{root}`, `{localappdata}`) and aVIary's own data folders.
+//! Path tokens (`{exe}`, `{mods}`, `{root}`, `{localappdata}`) and GTA VIsta's own data folders.
 
 use std::path::{Component, Path, PathBuf};
 
 use crate::error::{Error, Result};
 
-/// aVIary's data folder: `%LOCALAPPDATA%\aviary`, or `AVIARY_HOME` when set (tests, portable use).
+/// GTA VIsta's data folder: `%LOCALAPPDATA%\GTAVista`, or `GTAVISTA_HOME` when set (tests, portable use).
 pub fn data_home() -> PathBuf {
-    if let Some(h) = std::env::var_os("AVIARY_HOME") {
+    if let Some(h) = std::env::var_os("GTAVISTA_HOME") {
         return PathBuf::from(h);
     }
     local_app_data().join(crate::APP_ID)
 }
 
-/// `%LOCALAPPDATA%`, or `AVIARY_LOCALAPPDATA` when set so tests never touch the real one.
+/// `%LOCALAPPDATA%`, or `GTAVISTA_LOCALAPPDATA` when set so tests never touch the real one.
 pub fn local_app_data() -> PathBuf {
-    std::env::var_os("AVIARY_LOCALAPPDATA")
+    std::env::var_os("GTAVISTA_LOCALAPPDATA")
         .or_else(|| std::env::var_os("LOCALAPPDATA"))
         .map(PathBuf::from)
         .unwrap_or_else(|| PathBuf::from("."))
 }
 
-/// The folders inside aVIary's data home.
+/// The folders inside GTA VIsta's data home.
 #[derive(Debug, Clone)]
 pub struct DataDirs {
     pub home: PathBuf,
@@ -63,7 +63,7 @@ pub struct Roots {
     pub exe: PathBuf,
     /// The build's root (the exe folder, or its parent when the exe lives in `bin\`).
     pub root: PathBuf,
-    /// Where aVIary puts mods: the build's first mods folder.
+    /// Where GTA VIsta puts mods: the build's first mods folder.
     pub mods: PathBuf,
 }
 

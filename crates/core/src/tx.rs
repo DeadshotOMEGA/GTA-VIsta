@@ -2,7 +2,7 @@
 //!
 //! Every step is written to the journal *before* it is carried out, and each step can be undone. Steps are
 //! appended one line at a time to `<install>.journal.steps` (the header in `.journal.json` is only rewritten
-//! at the start and at the commit), so a change of thousands of files costs one short write per file. If aVIary
+//! at the start and at the commit), so a change of thousands of files costs one short write per file. If GTA VIsta
 //! is closed, crashes or loses power halfway, the next start finds the journal and either finishes the
 //! change (when it had reached the commit) or undoes every step (when it had not). Files are never deleted
 //! during a change: they are moved to `trash\<tx>` and only purged after the commit.
@@ -15,6 +15,7 @@ use serde::{Deserialize, Serialize};
 use crate::archive::remove_tree;
 use crate::config::write_json_atomic;
 use crate::error::{Error, IoContext, Result};
+use crate::ownership::Protected;
 use crate::paths::DataDirs;
 use crate::state::InstallState;
 
@@ -29,6 +30,21 @@ pub enum Step {
     MkDir { path: PathBuf },
     /// Removed an empty folder.
     RmDir { path: PathBuf },
+}
+
+impl Step {
+    /// A subfolder can be a junction to the other manager's tree even when the selected
+    /// game and mods directories themselves are separate.
+    fn check_paths(&self, protected: &Protected) -> Result<()> {
+        match self {
+            Self::Copy { dst, .. } => protected.check(dst),
+            Self::Move { from, to } => {
+                protected.check(from)?;
+                protected.check(to)
+            }
+            Self::MkDir { path } | Self::RmDir { path } => protected.check(path),
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
@@ -94,19 +110,20 @@ pub enum Recovery {
 
 pub struct Tx<'a> {
     dirs: &'a DataDirs,
+    protected: Protected,
     j: Journal,
     path: PathBuf,
     steps: fs::File,
     done: bool,
 }
 
-/// Debug builds only: `AVIARY_FAILPOINT=<n>` ends the process after step n, to test crash recovery.
+/// Debug builds only: `GTAVISTA_FAILPOINT=<n>` ends the process after step n, to test crash recovery.
 fn failpoint(step: usize) {
     if cfg!(debug_assertions)
-        && let Ok(v) = std::env::var("AVIARY_FAILPOINT")
+        && let Ok(v) = std::env::var("GTAVISTA_FAILPOINT")
         && v.parse::<usize>().ok() == Some(step)
     {
-        eprintln!("AVIARY_FAILPOINT reached after step {step}");
+        eprintln!("GTAVISTA_FAILPOINT reached after step {step}");
         std::process::exit(99);
     }
 }
@@ -114,6 +131,8 @@ fn failpoint(step: usize) {
 impl<'a> Tx<'a> {
     /// Starts a change. Fails if an earlier change was never finished: call `recover` first.
     pub fn begin(dirs: &'a DataDirs, install_id: &str, op: &str) -> Result<Self> {
+        let protected = Protected::read()?;
+        protected.check(&dirs.home)?;
         let path = journal_path(dirs, install_id);
         if path.exists() {
             return Err(Error::Other(
@@ -142,6 +161,7 @@ impl<'a> Tx<'a> {
         let steps = fs::File::create(&sp).ctx(|| sp.display().to_string())?;
         let tx = Self {
             dirs,
+            protected,
             j,
             path,
             steps,
@@ -172,6 +192,7 @@ impl<'a> Tx<'a> {
     /// Appends a step to the steps file and makes sure it is on disk before the step is carried out.
     fn record(&mut self, step: Step) -> Result<()> {
         use std::io::Write;
+        step.check_paths(&self.protected)?;
         let mut line = serde_json::to_vec(&step).ctx(|| "journal step".to_string())?;
         line.push(b'\n');
         let sp = || {
@@ -245,7 +266,7 @@ impl<'a> Tx<'a> {
             return Err(Error::Other(format!("{} already exists", to.display())));
         }
         if let Some(parent) = to.parent() {
-            // Folders made for backups and trash live in aVIary's data folder; record them anyway so a
+            // Folders made for backups and trash live in GTA VIsta's data folder; record them anyway so a
             // rollback leaves nothing behind.
             self.mkdirs(parent)?;
         }
@@ -376,6 +397,12 @@ pub fn recover(dirs: &DataDirs, install_id: &str) -> Result<Option<Recovery>> {
         }
     };
     load_steps(dirs, &mut j)?;
+    // The game's folders can change after a crash. A pending rollback still holds the old
+    // absolute paths, so checking the currently selected install alone is insufficient.
+    let protected = Protected::read()?;
+    for step in &j.steps {
+        step.check_paths(&protected)?;
+    }
     if j.phase == Phase::Committing {
         finish(dirs, &j)?;
         Ok(Some(Recovery::Finished))

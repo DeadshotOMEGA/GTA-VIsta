@@ -417,27 +417,27 @@ pub fn check_community(m: &ModEntry) -> Problems {
         let tag = format!("version {}", v.version);
         if v.install.iter().any(|r| r.program) || !v.launch.is_empty() {
             p.push(format!(
-                "{tag}: programs (.exe) are only added by aVIary's curators"
+                "{tag}: programs (.exe) are only added by GTA VIsta's curators"
             ));
         }
         if !v.provides.is_empty() {
             p.push(format!(
-                "{tag}: provides is only added by aVIary's curators"
+                "{tag}: provides is only added by GTA VIsta's curators"
             ));
         }
         if v.installer.is_some() {
             p.push(format!(
-                "{tag}: own installers are only added by aVIary's curators"
+                "{tag}: own installers are only added by GTA VIsta's curators"
             ));
         }
         if !v.ini.is_empty() {
             p.push(format!(
-                "{tag}: ini changes are only added by aVIary's curators"
+                "{tag}: ini changes are only added by GTA VIsta's curators"
             ));
         }
         if !v.extras.is_empty() {
             p.push(format!(
-                "{tag}: extra parts are only added by aVIary's curators"
+                "{tag}: extra parts are only added by GTA VIsta's curators"
             ));
         }
     }

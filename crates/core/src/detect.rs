@@ -39,6 +39,10 @@ const SKIP: [&str; 14] = [
 
 /// Where the quick scan looks.
 pub fn default_scan_roots() -> Vec<PathBuf> {
+    // Test worlds must never discover real games when the wizard does its quick scan.
+    if let Some(root) = std::env::var_os("GTAVISTA_LOCALAPPDATA") {
+        return vec![root.into()];
+    }
     let mut roots = Vec::new();
     if let Some(home) = std::env::var_os("USERPROFILE").map(PathBuf::from) {
         for d in ["Desktop", "Downloads", "Documents", "Games"] {

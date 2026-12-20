@@ -37,8 +37,10 @@ export function useCatalog(enabled = true) {
   })
 }
 
+// Never expose the previously selected game's state after switching or removing a game.
 export function useInstalled(enabled = true) {
-  return useQuery({ queryKey: keys.installed, queryFn: api.installed, enabled, staleTime: 0 })
+  const active = useBoot().data?.active
+  return useQuery({ queryKey: [...keys.installed, active], queryFn: api.installed, enabled: enabled && !!active, staleTime: 0, gcTime: 0 })
 }
 
 /** Refreshes what changes after an action on mods. */
@@ -112,5 +114,6 @@ export function popularity(e: ModEntry, now = Date.now()): Popularity {
 }
 
 export function useModLists(enabled = true) {
-  return useQuery({ queryKey: keys.lists, queryFn: api.modLists, enabled, staleTime: 0 })
+  const active = useBoot().data?.active
+  return useQuery({ queryKey: [...keys.lists, active], queryFn: api.modLists, enabled: enabled && !!active, staleTime: 0, gcTime: 0 })
 }

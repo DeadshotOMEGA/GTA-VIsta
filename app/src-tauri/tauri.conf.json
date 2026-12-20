@@ -1,9 +1,9 @@
 {
   "$schema": "../node_modules/@tauri-apps/cli/config.schema.json",
-  "productName": "aVIary",
-  "mainBinaryName": "aviary",
+  "productName": "GTA VIsta",
+  "mainBinaryName": "gtavista",
   "version": "../package.json",
-  "identifier": "io.github.crumblecode.aviary",
+  "identifier": "io.github.deadshotomega.gtavista",
   "build": {
     "frontendDist": "../dist",
     "devUrl": "http://127.0.0.1:5173",
@@ -14,14 +14,14 @@
     "windows": [
       {
         "label": "main",
-        "title": "aVIary",
+        "title": "GTA VIsta",
         "width": 1280,
         "height": 820,
         "minWidth": 960,
         "minHeight": 620,
         "resizable": true,
         "center": true,
-        "backgroundColor": "#0a0c11",
+        "backgroundColor": "#090e1a",
         "dragDropEnabled": true,
         "decorations": false,
         "shadow": true
@@ -37,10 +37,10 @@
     "targets": [
       "nsis"
     ],
-    "createUpdaterArtifacts": true,
-    "publisher": "CrumbleCode",
+    "createUpdaterArtifacts": false,
+    "publisher": "DeadshotOMEGA",
     "category": "Utility",
-    "shortDescription": "One-click mod manager",
+    "shortDescription": "GTA VIsta mod manager for Windows",
     "copyright": "Copyright (c) 2026 CrumbleCode. MIT License.",
     "icon": [
       "icons/32x32.png",
@@ -61,22 +61,17 @@
         "displayLanguageSelector": false,
         "installerIcon": "icons/icon.ico"
       }
+    },
+    "resources": {
+      "../../LICENSE": "LICENSE.txt",
+      "../../THIRD-PARTY-NOTICES.txt": "THIRD-PARTY-NOTICES.txt"
     }
   },
   "plugins": {
-    "updater": {
-      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDBCQjFFOEUxQTJCRjUzRDMKUldUVFU3K2k0ZWl4QysxTHRtblM1NHV3dlp5Q3RVQlMrS1Y5SUFvY2RvMjQzdjdLcW1OUEp6Z20K",
-      "endpoints": [
-        "https://github.com/CrumbleCode/aVIary/releases/latest/download/latest.json"
-      ],
-      "windows": {
-        "installMode": "passive"
-      }
-    },
     "deep-link": {
       "desktop": {
         "schemes": [
-          "aviary"
+          "gtavista"
         ]
       }
     }

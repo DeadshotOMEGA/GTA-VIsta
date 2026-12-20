@@ -1,4 +1,4 @@
-//! `aviary-cli`: every engine function on the command line, for tests and automation.
+//! `gtavista-cli`: every engine function on the command line, for tests and automation.
 
 use std::path::PathBuf;
 use std::process::ExitCode;
@@ -14,7 +14,7 @@ use aviary_core::session::Session;
 use clap::{Parser, Subcommand};
 
 #[derive(Parser)]
-#[command(name = "aviary-cli", version = aviary_core::VERSION, about = "aVIary on the command line")]
+#[command(name = "gtavista-cli", version = aviary_core::VERSION, about = "GTA VIsta on the command line")]
 struct Cli {
     /// Install to work on (id or label); default: the active one.
     #[arg(long, global = true)]
@@ -41,7 +41,7 @@ enum Cmd {
         #[arg(long)]
         import: bool,
     },
-    /// List the installs aVIary manages.
+    /// List the installs GTA VIsta manages.
     Installs,
     /// Make an install the active one.
     Use {
@@ -157,7 +157,7 @@ fn main() -> ExitCode {
             eprintln!("error ({}): {e}", e.kind());
             ExitCode::from(match e.kind() {
                 "game_running" => 3,
-                "conflict" => 4,
+                "conflict" | "managed_elsewhere" => 4,
                 "network" => 5,
                 _ => 1,
             })
@@ -187,7 +187,7 @@ fn run(cli: Cli) -> aviary_core::Result<()> {
             };
             if !dry_run {
                 for d in &found {
-                    s.add_detected(d, Origin::Scan, None, None);
+                    s.add_detected(d, Origin::Scan, None, None)?;
                 }
                 s.save()?;
             }
@@ -250,7 +250,11 @@ fn run(cli: Cli) -> aviary_core::Result<()> {
             });
         }
         Cmd::Use { install } => {
-            let id = s.install(Some(&install))?.id.clone();
+            let id = s
+                .target(&s.builds_offline(), Some(&install))?
+                .install
+                .id
+                .clone();
             s.config.active = Some(id);
             s.save()?;
         }
@@ -450,7 +454,7 @@ fn run(cli: Cli) -> aviary_core::Result<()> {
         }
         Cmd::Source { cmd } => match cmd {
             SourceCmd::List => {
-                println!("{OFFICIAL_ID:<32} aVIary (official, signed)");
+                println!("{OFFICIAL_ID:<32} GTA VIsta (official, signed)");
                 for src in &s.config.sources {
                     println!(
                         "{:<32} {} {}",

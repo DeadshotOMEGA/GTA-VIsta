@@ -1,4 +1,4 @@
-//! aVIary engine. No UI code lives here; the CLI and the Tauri app are thin layers on top.
+//! GTA VIsta engine. No UI code lives here; the CLI and the Tauri app are thin layers on top.
 //!
 //! - [`catalog`]: mods from all sources (official signed list, other lists, GitHub repos)
 //! - [`detect`] and [`americas`]: finding builds, importing Americas Launcher's settings
@@ -23,6 +23,7 @@ pub mod library;
 pub mod lists;
 pub mod model;
 pub mod net;
+mod ownership;
 pub mod paths;
 pub mod rules;
 pub mod session;
@@ -32,8 +33,8 @@ pub mod validate;
 
 pub use error::{Error, Result};
 
-/// The application's code name, used for data folders such as `%LOCALAPPDATA%\aviary`.
-pub const APP_ID: &str = "aviary";
+/// The application's code name, used for data folders such as `%LOCALAPPDATA%\GTAVista`.
+pub const APP_ID: &str = "GTAVista";
 
 /// Version of the engine, taken from the workspace.
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");

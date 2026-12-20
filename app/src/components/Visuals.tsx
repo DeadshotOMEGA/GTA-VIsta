@@ -3,7 +3,7 @@ import mark from '../assets/brand/mark.png'
 
 export function Loading({ label }: { label: string }) {
   return (
-    <div className="bird-loading" role="status" aria-live="polite">
+    <div className="loading-indicator" role="status" aria-live="polite">
       <div className="spinner" aria-hidden="true" />
       <span>{label}</span>
     </div>
@@ -42,13 +42,12 @@ export function ErrorIcon() {
   )
 }
 
-/** The square mark: the logo's "a" with the bird. */
 export function BrandMark({ size = 22 }: { size?: number }) {
   return <img src={mark} alt="" aria-hidden="true" className="brand-mark" style={{ height: size }} />
 }
 
 /** Second glow colours for generated artwork; the first is always the accent. */
-const GLOWS = ['#5cb8ff', '#9b7bff', '#ffb547', '#3ddc97', '#2ee6d6']
+const GLOWS = ['#5cb8ff', '#9b7bff', '#ff7966', '#eb69a5', '#2ee6d6']
 
 function hash(s: string): number {
   let h = 0

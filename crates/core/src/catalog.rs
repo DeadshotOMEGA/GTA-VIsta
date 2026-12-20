@@ -1,9 +1,9 @@
 //! The catalog: every mod from every source, merged.
 //!
 //! Sources:
-//! - **official**: aVIary's own list, signed; refused when the signature is wrong.
-//! - **registry**: another list in aVIary's format. Verified when it comes with a public key.
-//! - **github**: a mod author's repo the user added; aVIary follows its releases. Not checked by anyone,
+//! - **official**: GTA VIsta's own list, signed; refused when the signature is wrong.
+//! - **registry**: another list in GTA VIsta's format. Verified when it comes with a public key.
+//! - **github**: a mod author's repo the user added; GTA VIsta follows its releases. Not checked by anyone,
 //!   so the UI shows a clear warning and install rules are guessed from the zip.
 
 use std::collections::BTreeMap;
@@ -23,18 +23,18 @@ use crate::validate::github_owner_repo;
 pub const OFFICIAL_ID: &str = "official";
 pub const OFFICIAL_INDEX_URLS: [&str; 2] = [
     // CI publishes the signed list to its own branch, so no bot ever writes to the reviewed main branch.
-    "https://raw.githubusercontent.com/CrumbleCode/aVIary-registry/published/index.json",
-    "https://api.github.com/repos/CrumbleCode/aVIary-registry/contents/index.json?ref=published",
+    "https://raw.githubusercontent.com/DeadshotOMEGA/GTA-VIsta-registry/published/index.json",
+    "https://api.github.com/repos/DeadshotOMEGA/GTA-VIsta-registry/contents/index.json?ref=published",
 ];
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
 pub enum Trust {
-    /// Checked by aVIary's curators (official, signed list).
+    /// Checked by GTA VIsta's curators (official, signed list).
     Checked,
     /// From another list whose signature matched the key the user added.
     Signed,
-    /// Not checked by anyone aVIary knows.
+    /// Not checked by anyone GTA VIsta knows.
     Unverified,
 }
 
@@ -140,7 +140,89 @@ fn fetch_cached(
     }
 }
 
-/// Loads a signed index: `url` and `url + ".sig"`. With `public_key` the signature must match.
+/// Persist both parts in one atomic write. Preserve exact JSON bytes for later verification.
+#[derive(Serialize, Deserialize)]
+struct SignedIndex {
+    body: String,
+    signature: String,
+    etag: Option<String>,
+}
+
+impl SignedIndex {
+    fn verify(&self, key: &str) -> Result<Index> {
+        crypto::verify(key, self.body.as_bytes(), &self.signature)?;
+        let index: Index =
+            serde_json::from_str(&self.body).map_err(|e| Error::Invalid(format!("index: {e}")))?;
+        if index.schema != crate::model::SCHEMA {
+            return Err(Error::Invalid("unsupported catalog schema".into()));
+        }
+        Ok(index)
+    }
+}
+
+fn official_key() -> String {
+    std::env::var("GTAVISTA_OFFICIAL_KEY")
+        .ok()
+        .filter(|_| cfg!(debug_assertions))
+        .unwrap_or_else(|| crypto::OFFICIAL_PUBLIC_KEY.to_string())
+}
+
+fn cached_index(path: &Path, key: &str) -> Option<(Index, Option<String>)> {
+    let data: SignedIndex = serde_json::from_slice(&std::fs::read(path).ok()?).ok()?;
+    Some((data.verify(key).ok()?, data.etag))
+}
+
+/// Detection and repair must never use an unverified build definition.
+pub(crate) fn verified_offline_builds(dirs: &DataDirs) -> Vec<BuildDef> {
+    let mut builds = default_builds();
+    if let Some((cached, _)) = cached_index(
+        &dirs.cache().join("official-index.signed.json"),
+        &official_key(),
+    ) {
+        merge_builds(&mut builds, cached.builds);
+    }
+    builds
+}
+
+fn signed_index(
+    http: &dyn Http,
+    path: &Path,
+    url: &str,
+    headers: &[(&str, &str)],
+    key: &str,
+) -> Result<(Index, bool)> {
+    let cached = cached_index(path, key);
+    let etag = cached.as_ref().and_then(|(_, tag)| tag.as_deref());
+    let fresh = (|| {
+        let Fetched::Body { bytes, etag } = http.get(url, headers, etag)? else {
+            return Ok(None);
+        };
+        let Fetched::Body { bytes: sig, .. } = http.get(&sig_url(url), headers, None)? else {
+            return Err(Error::Invalid("missing registry signature".into()));
+        };
+        let pair = SignedIndex {
+            body: String::from_utf8(bytes)
+                .map_err(|_| Error::Invalid("invalid index encoding".into()))?,
+            signature: String::from_utf8(sig)
+                .map_err(|_| Error::Invalid("invalid signature encoding".into()))?,
+            etag,
+        };
+        let index = pair.verify(key)?;
+        if let Err(e) = crate::config::write_json_atomic(path, &pair) {
+            tracing::warn!("Cannot persist verified catalog: {e}");
+        }
+        Ok(Some(index))
+    })();
+    match fresh {
+        Ok(Some(index)) => Ok((index, false)),
+        Ok(None) => cached
+            .map(|(index, _)| (index, false))
+            .ok_or_else(|| Error::Network("empty cache".into())),
+        Err(e @ Error::Network(_)) => cached.map(|(index, _)| (index, true)).ok_or(e),
+        Err(e) => Err(e),
+    }
+}
+
 fn load_index(
     http: &dyn Http,
     dirs: &DataDirs,
@@ -155,33 +237,27 @@ fn load_index(
         } else {
             &[]
         };
-        let fetched = fetch_cached(http, dirs, &format!("{cache_name}.json"), url, raw_header)
-            .and_then(|(body, stale)| {
-                let sig = match public_key {
-                    Some(_) => Some(
-                        fetch_cached(
-                            http,
-                            dirs,
-                            &format!("{cache_name}.json.sig"),
-                            &sig_url(url),
-                            raw_header,
-                        )?
-                        .0,
-                    ),
-                    None => None,
-                };
-                Ok((body, sig, stale))
-            });
+        let fetched = if let Some(key) = public_key {
+            signed_index(
+                http,
+                &dirs.cache().join(format!("{cache_name}.signed.json")),
+                url,
+                raw_header,
+                key,
+            )
+        } else {
+            fetch_cached(http, dirs, &format!("{cache_name}.json"), url, raw_header).and_then(
+                |(body, stale)| {
+                    let index = serde_json::from_slice(&body)
+                        .map_err(|e| Error::Invalid(format!("index: {e}")))?;
+                    Ok((index, stale))
+                },
+            )
+        };
         match fetched {
-            Ok((body, sig, stale)) => {
-                if let (Some(pk), Some(sig)) = (public_key, sig) {
-                    crypto::verify(pk, &body, &String::from_utf8_lossy(&sig))?;
-                }
-                let index: Index = serde_json::from_slice(&body)
-                    .map_err(|e| Error::Invalid(format!("index: {e}")))?;
-                return Ok((index, stale));
-            }
-            Err(e) => last = e,
+            Ok(result) => return Ok(result),
+            Err(e @ Error::Network(_)) => last = e,
+            Err(e) => return Err(e),
         }
     }
     Err(last)
@@ -215,10 +291,7 @@ pub fn load(
         None => OFFICIAL_INDEX_URLS.iter().map(|s| s.to_string()).collect(),
     };
     // Tests and local development may pin another key; release builds always use the official one.
-    let official_key = std::env::var("AVIARY_OFFICIAL_KEY")
-        .ok()
-        .filter(|_| cfg!(debug_assertions))
-        .unwrap_or_else(|| crypto::OFFICIAL_PUBLIC_KEY.to_string());
+    let official_key = official_key();
     match load_index(
         http,
         dirs,
@@ -236,7 +309,7 @@ pub fn load(
                 cat.mods.push(CatalogMod {
                     key: key_for(OFFICIAL_ID, &m.id),
                     source_id: OFFICIAL_ID.into(),
-                    source_name: "aVIary".into(),
+                    source_name: "GTA VIsta".into(),
                     trust: Trust::Checked,
                     entry: m,
                     fit: BTreeMap::new(),
@@ -245,7 +318,7 @@ pub fn load(
         }
         Err(e) => {
             cat.offline = matches!(e, Error::Network(_));
-            cat.problems.push(problem(OFFICIAL_ID, "aVIary", &e));
+            cat.problems.push(problem(OFFICIAL_ID, "GTA VIsta", &e));
         }
     }
 
@@ -571,6 +644,46 @@ pub fn write_signed_index(index: &Index, secret_key: &str, out_dir: &Path) -> Re
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn empty_catalog_is_valid_and_a_failed_refresh_preserves_the_verified_pair() {
+        let tmp = tempfile::tempdir().unwrap();
+        let source = tmp.path().join("registry");
+        let cache = tmp.path().join("cached.signed.json");
+        let (secret, public) = crypto::generate_keypair();
+        let index = Index {
+            schema: crate::model::SCHEMA,
+            generated: "2026-12-20T00:00:00Z".into(),
+            builds: default_builds(),
+            mods: vec![],
+        };
+        write_signed_index(&index, &secret, &source).unwrap();
+        let url = crate::net::file_url(&source.join("index.json"));
+        let http = crate::net::Net::new().unwrap();
+        let fetch = || signed_index(&http, &cache, &url, &[], &public);
+        let (loaded, stale) = fetch().unwrap();
+        assert!(!stale && loaded.mods.is_empty());
+        assert!(loaded.builds.iter().any(|b| b.id == "vodka"));
+        let original = std::fs::read(&cache).unwrap();
+        std::fs::write(source.join("index.json.sig"), "invalid").unwrap();
+        assert!(matches!(fetch(), Err(Error::BadSignature)));
+        assert_eq!(std::fs::read(&cache).unwrap(), original);
+        let (restored, _) = cached_index(&cache, &public).unwrap();
+        assert_eq!(restored.builds, index.builds);
+        let (_, unrelated_key) = crypto::generate_keypair();
+        assert!(cached_index(&cache, &unrelated_key).is_none());
+    }
+
+    #[test]
+    fn offline_detection_ignores_unsigned_or_damaged_cache() {
+        let tmp = tempfile::tempdir().unwrap();
+        let dirs = DataDirs::new(tmp.path());
+        std::fs::create_dir_all(dirs.cache()).unwrap();
+        for name in ["official-index.json", "official-index.signed.json"] {
+            std::fs::write(dirs.cache().join(name), b"{}").unwrap();
+        }
+        assert_eq!(verified_offline_builds(&dirs), default_builds());
+    }
 
     #[test]
     fn sig_url_keeps_query() {

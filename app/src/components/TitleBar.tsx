@@ -2,11 +2,12 @@ import { useEffect, useState, type ReactNode } from 'react'
 import { getCurrentWindow } from '@tauri-apps/api/window'
 import { Copy, Minus, Square, X } from 'lucide-react'
 import { BrandMark } from './Visuals'
-import { UpdatePill } from '../update/UpdateNotice'
+import { useTranslation } from 'react-i18next'
 
 /** Our own window frame: brand, a drag area, optional centre content (search) and window buttons. */
 export function TitleBar({ children }: { children?: ReactNode }) {
-  const win = getCurrentWindow()
+  const { t } = useTranslation()
+  const [win] = useState(() => getCurrentWindow())
   const [maximized, setMaximized] = useState(false)
 
   useEffect(() => {
@@ -20,21 +21,20 @@ export function TitleBar({ children }: { children?: ReactNode }) {
   return (
     <header className="titlebar" data-tauri-drag-region onDoubleClick={(e) => e.target === e.currentTarget && void win.toggleMaximize()}>
       <div className="titlebar-brand">
-        <BrandMark size={22} />
-        <span className="titlebar-name">aVIary</span>
+        <BrandMark size={32} />
+        <span className="titlebar-name">GTA <em>VI</em>sta</span>
       </div>
       <div className="titlebar-drag" data-tauri-drag-region />
       {children && <div className="titlebar-search">{children}</div>}
       <div className="titlebar-drag" data-tauri-drag-region />
-      <UpdatePill />
       <div className="window-controls">
-        <button type="button" aria-label="Minimize" onClick={() => void win.minimize()}>
+        <button type="button" aria-label={t('window.minimize')} onClick={() => void win.minimize()}>
           <Minus size={16} />
         </button>
-        <button type="button" aria-label={maximized ? 'Restore' : 'Maximize'} onClick={() => void win.toggleMaximize()}>
+        <button type="button" aria-label={t(maximized ? 'window.restore' : 'window.maximize')} onClick={() => void win.toggleMaximize()}>
           {maximized ? <Copy size={13} /> : <Square size={13} />}
         </button>
-        <button type="button" className="close" aria-label="Close" onClick={() => void win.close()}>
+        <button type="button" className="close" aria-label={t('common.close')} onClick={() => void win.close()}>
           <X size={17} />
         </button>
       </div>

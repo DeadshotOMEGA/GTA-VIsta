@@ -3,9 +3,10 @@ import { useTranslation } from 'react-i18next'
 import { useQueryClient } from '@tanstack/react-query'
 import { Copy, Download, ListPlus, Pencil, Share2, Trash2, Upload } from 'lucide-react'
 import { api, toUiError, type ImportPreview, type SharedSource } from '../api'
+import { Loading } from './Visuals'
 import { Dialog } from './Dialog'
 import { ErrorBox } from './ErrorBox'
-import { keys, useModLists, useRefresh } from '../hooks/data'
+import { keys, useInstalled, useModLists, useRefresh } from '../hooks/data'
 import { listLink } from '../links'
 import { useFlow } from '../flow/context'
 
@@ -17,24 +18,27 @@ type Open =
   | { kind: 'import' }
 
 const sourceLabel = (s: SharedSource) =>
-  s === 'official' ? 'aVIary' : 'registry' in s ? s.registry.url : `github.com/${s.github.repo}`
+  s === 'official' ? 'GTA VIsta' : 'registry' in s ? s.registry.url : `github.com/${s.github.repo}`
 
-/** The mod list bar on My mods: pick a list, make, rename, delete, share and import lists. */
+/** Lists belong to an installation. A switch applies the saved set of enabled mods. */
 export function ModLists({ importText, onImportShown }: { importText?: string | null; onImportShown?: () => void } = {}) {
   const { t } = useTranslation()
   const flow = useFlow()
   const lists = useModLists()
+  const installed = useInstalled()
   const refresh = useRefresh()
   const qc = useQueryClient()
   const [open, setOpen] = useState<Open>({ kind: 'none' })
   const [name, setName] = useState('')
-  if (!lists.data) return null
+  if (lists.isError) return <ErrorBox error={toUiError(lists.error)} action={() => void lists.refetch()} />
+  if (!lists.data) return <Loading label={t('common.loading')} />
   const { active } = lists.data
   const names = lists.data.lists.map((l) => l.name)
+  const entries = lists.data.lists.find((l) => l.name === active)?.mods ?? []
   const close = () => setOpen({ kind: 'none' })
   const after = () => {
-    refresh()
-    void qc.invalidateQueries({ queryKey: keys.lists })
+    refresh({ catalog: true })
+    void qc.invalidateQueries({ queryKey: keys.sources })
   }
 
   const switchTo = (n: string) =>
@@ -44,63 +48,78 @@ export function ModLists({ importText, onImportShown }: { importText?: string | 
     })
 
   return (
-    <section className="lists-bar" aria-label={t('lists.title')}>
-      <label className="lists-pick">
-        <span className="eyebrow">{t('lists.title')}</span>
-        <select className="select" value={active} onChange={(e) => switchTo(e.target.value)}>
-          {names.map((n) => (
-            <option key={n} value={n}>
-              {n}
-            </option>
-          ))}
-        </select>
-      </label>
-      <div className="row wrap">
-        <button type="button" className="btn-secondary small" onClick={() => (setName(''), setOpen({ kind: 'new' }))}>
-          <ListPlus size={15} />
-          {t('lists.new')}
-        </button>
-        <button type="button" className="btn-secondary small" onClick={() => (setName(active), setOpen({ kind: 'rename', name: active }))}>
-          <Pencil size={15} />
-          {t('lists.rename')}
-        </button>
-        <button
-          type="button"
-          className="btn-secondary small"
-          onClick={() =>
-            void api
-              .exportList(active)
-              .then((code) => setOpen({ kind: 'share', name: active, code }))
-              .catch((e) => flow.run('', () => Promise.reject(e)))
-          }
-        >
-          <Share2 size={15} />
-          {t('lists.share')}
-        </button>
-        <button type="button" className="btn-secondary small" onClick={() => setOpen({ kind: 'import' })}>
-          <Upload size={15} />
-          {t('lists.import')}
-        </button>
-        {names.length > 1 && (
+    <section aria-label={t('lists.title')}>
+      <div className="lists-bar">
+        <label className="lists-pick">
+          <span className="eyebrow">{t('lists.title')}</span>
+          <select className="select" value={active} onChange={(e) => switchTo(e.target.value)}>
+            {names.map((n) => (
+              <option key={n} value={n}>
+                {n}
+              </option>
+            ))}
+          </select>
+        </label>
+        <div className="row wrap">
+          <button type="button" className="btn-secondary small" onClick={() => (setName(''), setOpen({ kind: 'new' }))}>
+            <ListPlus size={15} />
+            {t('lists.new')}
+          </button>
+          <button type="button" className="btn-secondary small" onClick={() => (setName(active), setOpen({ kind: 'rename', name: active }))}>
+            <Pencil size={15} />
+            {t('lists.rename')}
+          </button>
           <button
             type="button"
-            className="btn-ghost small danger"
-            title={t('lists.deleteHelp')}
-            onClick={() => {
-              const other = names.find((n) => n !== active)!
-              flow.run(t('common.loading'), async () => {
-                await api.switchList(other)
-                await api.deleteList(active)
-                after()
-              })
-            }}
+            className="btn-secondary small"
+            onClick={() =>
+              void api
+                .exportList(active)
+                .then((code) => setOpen({ kind: 'share', name: active, code }))
+                .catch((e) => flow.run('', () => Promise.reject(e)))
+            }
           >
-            <Trash2 size={15} />
-            {t('lists.delete')}
+            <Share2 size={15} />
+            {t('lists.share')}
           </button>
+          <button type="button" className="btn-secondary small" onClick={() => setOpen({ kind: 'import' })}>
+            <Upload size={15} />
+            {t('lists.import')}
+          </button>
+          {names.length > 1 && (
+            <button
+              type="button"
+              className="btn-ghost small danger"
+              title={t('lists.deleteHelp')}
+              onClick={() => {
+                const other = names.find((n) => n !== active)!
+                flow.run(t('common.loading'), async () => {
+                  await api.switchList(other)
+                  await api.deleteList(active)
+                  after()
+                })
+              }}
+            >
+              <Trash2 size={15} />
+              {t('lists.delete')}
+            </button>
+          )}
+        </div>
+        <p className="muted small lists-help">{t('lists.help')}</p>
+      </div>
+      <div className="panel">
+        <h2>{active} <span className="muted">({entries.length})</span></h2>
+        {entries.length === 0 ? (
+          <p>{t('lists.noEnabled')}</p>
+        ) : (
+          <ul className="list-members">
+            {entries.map((key) => {
+              const mod = installed.data?.state.mods[key]
+              return <li key={key}>{mod?.name ?? key} <span>{mod?.version}</span></li>
+            })}
+          </ul>
         )}
       </div>
-      <p className="muted small lists-help">{t('lists.help')}</p>
 
       {(open.kind === 'new' || open.kind === 'rename') && (
         <Dialog
@@ -216,13 +235,9 @@ function ImportDialog({ initial = '', onClose, onDone }: { initial?: string; onC
         cur = await api.importPreview(text)
       }
       for (const item of cur.items.filter((i) => i.status === 'install' && i.key)) {
-        let plan
-        try {
-          plan = await api.planInstall(item.key!, item.version || undefined)
-        } catch {
-          plan = await api.planInstall(item.key!)
-        }
-        if (plan.blocked) continue
+        // Only install the version the player confirmed in the shared list.
+        const plan = await api.planInstall(item.key!, item.version || undefined)
+        if (plan.blocked) throw new Error(plan.blocked)
         await api.apply(
           plan.steps,
           plan.conflicts.map((c) => c.other_key),
@@ -271,7 +286,7 @@ function ImportDialog({ initial = '', onClose, onDone }: { initial?: string; onC
       {!preview ? (
         <>
           <p>{t('lists.importText')}</p>
-          <textarea className="search wide code" rows={4} autoFocus value={text} onChange={(e) => setText(e.target.value)} placeholder="AVIARY-LIST:…" />
+          <textarea className="search wide code" rows={4} autoFocus value={text} onChange={(e) => setText(e.target.value)} placeholder="GTAVISTA-LIST:…" />
           {error != null && <ErrorBox error={toUiError(error)} compact />}
         </>
       ) : (

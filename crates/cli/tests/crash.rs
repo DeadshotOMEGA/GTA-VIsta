@@ -1,4 +1,4 @@
-//! Kills `aviary-cli` in the middle of an install and checks that `repair` leaves a consistent state
+//! Kills `gtavista-cli` in the middle of an install and checks that `repair` leaves a consistent state
 //! (handoff M2). Uses a locally signed index and fake build folders only.
 
 use std::collections::BTreeMap;
@@ -12,7 +12,7 @@ use aviary_core::crypto;
 use aviary_core::model::*;
 use aviary_core::net::file_url;
 
-const BIN: &str = env!("CARGO_BIN_EXE_aviary-cli");
+const BIN: &str = env!("CARGO_BIN_EXE_gtavista-cli");
 
 struct Fixture {
     _tmp: tempfile::TempDir,
@@ -157,11 +157,12 @@ fn fixture() -> Fixture {
 fn cli(f: &Fixture, args: &[&str], failpoint: Option<&str>) -> (i32, String) {
     let mut c = Command::new(BIN);
     c.args(args)
-        .env("AVIARY_HOME", &f.home)
-        .env("AVIARY_OFFICIAL_KEY", &f.public_key)
-        .env_remove("AVIARY_FAILPOINT");
+        .env("GTAVISTA_HOME", &f.home)
+        .env("GTAVISTA_LOCALAPPDATA", f._tmp.path().join("local"))
+        .env("GTAVISTA_OFFICIAL_KEY", &f.public_key)
+        .env_remove("GTAVISTA_FAILPOINT");
     if let Some(n) = failpoint {
-        c.env("AVIARY_FAILPOINT", n);
+        c.env("GTAVISTA_FAILPOINT", n);
     }
     let out = c.output().unwrap();
     (
@@ -201,6 +202,35 @@ fn killed_mid_deploy_rolls_back_cleanly() {
         fs::read(f.build.join("bin/xinput1_4.dll")).unwrap(),
         b"our loader"
     );
+}
+
+#[test]
+fn repair_preserves_a_journal_when_its_old_paths_are_now_managed_elsewhere() {
+    let f = fixture();
+    let previous = f._tmp.path().join("previous-mods");
+    let mut cfg = AppConfig::load(&f.home.join("config.json")).unwrap();
+    cfg.installs[0].mods_dir = Some(previous.clone());
+    cfg.save(&f.home.join("config.json")).unwrap();
+    let (code, out) = cli(&f, &["install", "big"], Some("9"));
+    assert_eq!(code, 99, "{out}");
+    assert!(previous.exists());
+
+    // Simulate a change of mods folder after the interrupted transaction. The new target
+    // does not overlap. The old journal still moves files in the newly protected directory.
+    let local = f._tmp.path().join("local");
+    let mut upstream = AppConfig::load(&f.home.join("config.json")).unwrap();
+    let old = &mut upstream.installs[0];
+    old.exe = local.join("elsewhere/larp.exe");
+    old.id = Install::id_for(&old.exe);
+    old.mods_dir = Some(previous);
+    upstream.save(&local.join("aviary/config.json")).unwrap();
+    cfg.installs[0].mods_dir = Some(local.join("other-mods"));
+    cfg.save(&f.home.join("config.json")).unwrap();
+    let before = snapshot(f._tmp.path());
+    let (code, out) = cli(&f, &["repair"], None);
+    assert_eq!(code, 4, "{out}");
+    assert!(out.contains("managed_elsewhere"));
+    assert_eq!(snapshot(f._tmp.path()), before);
 }
 
 #[test]

@@ -14,7 +14,7 @@ use crate::state::InstallState;
 /// The list every install starts with.
 pub const DEFAULT_LIST: &str = "Default";
 /// What a shared list starts with, so a pasted line is recognised.
-pub const CODE_PREFIX: &str = "AVIARY-LIST:";
+pub const CODE_PREFIX: &str = "GTAVISTA-LIST:";
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub struct ModList {
@@ -57,7 +57,7 @@ pub struct SharedMod {
 /// A list as it is shared.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub struct SharedList {
-    pub aviary_modlist: u32,
+    pub gtavista_modlist: u32,
     pub name: String,
     /// The build (or build family) the list was made on.
     #[serde(default)]
@@ -65,7 +65,7 @@ pub struct SharedList {
     pub mods: Vec<SharedMod>,
 }
 
-/// Mods that can be part of a list: everything aVIary can switch on and off.
+/// Mods that can be part of a list: everything GTA VIsta can switch on and off.
 pub fn switchable(state: &InstallState) -> impl Iterator<Item = &crate::state::InstalledMod> {
     state.mods.values().filter(|m| m.installer.is_none())
 }
@@ -161,7 +161,7 @@ pub fn share(
         })
         .collect();
     SharedList {
-        aviary_modlist: 1,
+        gtavista_modlist: 1,
         name: name.to_string(),
         build: build.to_string(),
         mods,
@@ -179,15 +179,13 @@ pub fn encode(list: &SharedList) -> String {
 /// Reads a shared list: the one-line code (anywhere in the pasted text) or plain JSON.
 pub fn decode(text: &str) -> Result<SharedList> {
     let text = text.trim();
-    // The code itself, or a share link to it (https://aviary.at/open/?list=..., aviary://list/...).
+    // Only accept our protocol and payload format. Catalog IDs are local to a publisher.
     let start = text
         .find(CODE_PREFIX)
         .map(|p| p + CODE_PREFIX.len())
-        .or_else(|| text.find("?list=").map(|p| p + "?list=".len()))
-        .or_else(|| text.find("&list=").map(|p| p + "&list=".len()))
         .or_else(|| {
-            text.find("aviary://list/")
-                .map(|p| p + "aviary://list/".len())
+            text.find("gtavista://list/")
+                .map(|p| p + "gtavista://list/".len())
         });
     let list: SharedList = if let Some(pos) = start {
         let code: String = text[pos..]
@@ -206,9 +204,9 @@ pub fn decode(text: &str) -> Result<SharedList> {
             "paste a mod list code (it starts with {CODE_PREFIX})"
         )));
     };
-    if list.aviary_modlist != 1 {
+    if list.gtavista_modlist != 1 {
         return Err(Error::Invalid(
-            "this mod list was made by a newer aVIary; update first".into(),
+            "this mod list was made by a newer GTA VIsta; update first".into(),
         ));
     }
     if list.mods.len() > 500 {
@@ -222,7 +220,7 @@ pub fn decode(text: &str) -> Result<SharedList> {
 pub enum ImportStatus {
     /// Installed already (maybe switched off): only needs switching on.
     Installed,
-    /// In a source the player has: aVIary installs it.
+    /// In a source the player has: GTA VIsta installs it.
     Install,
     /// From a list or repo the player has not added.
     NeedsSource,
@@ -319,7 +317,7 @@ mod tests {
     #[test]
     fn codes_round_trip_and_survive_surrounding_text() {
         let l = SharedList {
-            aviary_modlist: 1,
+            gtavista_modlist: 1,
             name: "Co-op night".into(),
             build: "larp".into(),
             mods: vec![
@@ -341,19 +339,17 @@ mod tests {
         };
         let code = encode(&l);
         assert!(code.starts_with(CODE_PREFIX) && !code.contains(' '));
-        let pasted = format!("My co-op list for aVIary:\n\n{code}\n\nhave fun!");
+        let pasted = format!("My co-op list for GTA VIsta:\n\n{code}\n\nhave fun!");
         assert_eq!(decode(&pasted).unwrap(), l);
         assert_eq!(decode(&serde_json::to_string(&l).unwrap()).unwrap(), l);
-        // Share links work too: the new site, the old github.io address and aviary://.
         let bare = &code[CODE_PREFIX.len()..];
-        for link in [
-            format!("https://aviary.at/open/?list={bare}"),
-            format!("look: https://crumblecode.github.io/aVIary/open/?list={bare} enjoy"),
-            format!("https://aviary.at/open/?x=1&list={bare}"),
-            format!("aviary://list/{bare}"),
-        ] {
-            assert_eq!(decode(&link).unwrap(), l, "{link}");
-        }
+        assert_eq!(decode(&format!("gtavista://list/{bare}")).unwrap(), l);
+        assert!(decode(&format!("AVIARY-LIST:{bare}")).is_err());
+        assert!(decode(&format!("aviary://list/{bare}")).is_err());
+        let legacy = serde_json::to_string(&l)
+            .unwrap()
+            .replace("gtavista_modlist", "aviary_modlist");
+        assert!(decode(&legacy).is_err());
         assert!(decode("hello").is_err());
         assert!(decode(&format!("{CODE_PREFIX}!!!")).is_err());
     }

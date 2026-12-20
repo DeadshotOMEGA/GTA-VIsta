@@ -1,10 +1,11 @@
-//! Builds a self-contained test world: a fake game build, a locally signed mod list and an AVIARY_HOME
+//! Builds a self-contained test world: a fake game build, a locally signed mod list and a GTAVISTA_HOME
 //! that points at it. Nothing outside `<dir>` is touched.
 //!
 //! ```text
 //! cargo run -p aviary-core --example demo_world -- <dir> [--fresh] [--index <index.json>]
 //! ```
-//! Then start a debug build of the app with the printed `AVIARY_HOME` and `AVIARY_OFFICIAL_KEY`.
+//! Choose a new directory under an existing, disposable test folder. Start a debug build of the
+//! app with the three printed `GTAVISTA_*` variables to isolate its data, discovery and registry.
 //! `--fresh` leaves the game unregistered so the first-run wizard shows. `--index` signs a copy of a
 //! real mod list (such as the published one) instead of the small made-up list, for screenshots.
 
@@ -156,9 +157,15 @@ fn main() {
         .position(|a| a == "--index")
         .and_then(|i| rest.get(i + 1))
         .map(|f| fs::read_to_string(f).expect("read --index file"));
-    if root.exists() {
-        aviary_core::archive::remove_tree(&root).unwrap();
+    // Reserve a new folder atomically. A typo must never clear or reuse an existing directory.
+    if let Err(err) = fs::create_dir(&root) {
+        eprintln!(
+            "Choose a new demo directory. Could not create {} ({err})",
+            root.display()
+        );
+        std::process::exit(1);
     }
+    let root = std::path::absolute(root).unwrap();
     let assets = root.join("assets");
     fs::create_dir_all(&assets).unwrap();
 
@@ -299,7 +306,8 @@ fn main() {
     }
     cfg.save(&home.join("config.json")).unwrap();
 
-    println!("AVIARY_HOME={}", home.display());
-    println!("AVIARY_OFFICIAL_KEY={pk}");
+    println!("GTAVISTA_HOME={}", home.display());
+    println!("GTAVISTA_LOCALAPPDATA={}", root.display());
+    println!("GTAVISTA_OFFICIAL_KEY={pk}");
     println!("GAME={}", build.display());
 }

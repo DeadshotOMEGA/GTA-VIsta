@@ -137,7 +137,7 @@ fn add(
 ) -> Result<()> {
     if is_executable(from) && !(programs && is_program(from)) {
         return Err(Error::Invalid(if programs {
-            format!("'{from}' is a script; aVIary only places programs (.exe), never scripts")
+            format!("'{from}' is a script; GTA VIsta only places programs (.exe), never scripts")
         } else {
             format!("'{from}' is a program; only a rule with \"program\": true may place it")
         }));

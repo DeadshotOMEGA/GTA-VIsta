@@ -1,6 +1,6 @@
 {
   "app": {
-    "name": "aVIary",
+    "name": "GTA VIsta",
     "tagline": "Mods voor je spel, met één klik."
   },
   "nav": {
@@ -9,10 +9,12 @@
     "settings": "Instellingen",
     "play": "Spelen",
     "playWithoutMods": "Spelen zonder mods",
-    "game": "Spel",
-    "menu": "Menu",
+    "game": "Actief spel",
+    "menu": "Bibliotheek",
     "modsOn_one": "{{count}} mod aan",
-    "modsOn_other": "{{count}} mods aan"
+    "modsOn_other": "{{count}} mods aan",
+    "lists": "Modlijsten",
+    "noGame": "Geen spel gekozen"
   },
   "common": {
     "cancel": "Annuleren",
@@ -34,9 +36,6 @@
     "save": "Bewaren"
   },
   "wizard": {
-    "welcomeTitle": "Welkom",
-    "welcomeText": "Met deze app voeg je met één klik mods toe aan je spel.",
-    "start": "Aan de slag",
     "alTitle": "We hebben Americas Launcher gevonden",
     "alText": "Americas Launcher weet al waar je spel staat. Zullen we die instellingen gebruiken? We lezen ze alleen; in Americas Launcher verandert niets.",
     "alUse": "Ja, gebruik deze instellingen",
@@ -54,7 +53,9 @@
     "nothingFound": "We vonden hier geen spelbuild.",
     "nothingFoundHelp": "Kies de map waar het spelprogramma in staat, zoals larp.exe, vodka.exe, clancy.exe of darner.exe. Die map heet vaak naar de build, bijvoorbeeld LarpCeption of vodka-win64.",
     "doneTitle": "Klaar!",
-    "doneText": "Je spel is klaar. Laten we mods zoeken."
+    "doneText": "Je spel is klaar. Laten we mods zoeken.",
+    "fromLauncher": "Uit Americas Launcher importeren",
+    "separateGame": "Gebruik aparte mappen voor het spel en de mods als je ook aVIary gebruikt."
   },
   "discover": {
     "title": "Ontdekken",
@@ -67,11 +68,11 @@
     "update": "Bijwerken",
     "works": "Werkt met jouw spel",
     "untested": "Nog niet getest met {{build}}",
-    "unverified": "Niet gecontroleerd door aVIary",
+    "unverified": "Ongeverifieerd",
     "helper": "Hulpprogramma",
     "empty": "Geen mods gevonden voor je zoekopdracht.",
     "offline": "Je bent offline. Dit is de modlijst van je vorige bezoek.",
-    "noGame": "Kies eerst je spel, dan tonen we wat ermee werkt.",
+    "noGame": "Kies een spel om te zien welke mods passen en om ze te installeren.",
     "by": "door {{author}}",
     "featured": "Uitgelicht",
     "allMods": "Alle mods",
@@ -80,7 +81,23 @@
     "showUnavailable_other": "Toon {{count}} mods die niet werken met {{build}}",
     "hideUnavailable": "Verberg mods die niet werken met {{build}}",
     "refresh": "Vernieuwen",
-    "refreshHelp": "Haal de nieuwste lijst met mods op"
+    "refreshHelp": "Haal de nieuwste lijst met mods op",
+    "welcome": "Welkom bij",
+    "start": "Voeg een spel toe om je mods te beheren of koppel een bron om mods te ontdekken.",
+    "ready": "Je spel is gekoppeld. Voeg een bron toe voor meer mods of beheer lokale bestanden bij Mijn mods.",
+    "cached": "Opgeslagen catalogus",
+    "unavailable": "Officiële catalogus niet beschikbaar",
+    "verified": "Officiële catalogus geverifieerd",
+    "catalog": "Modcatalogus",
+    "noMods": "Nog geen mods",
+    "noModsHelp": "Nieuwe mods verschijnen hier zodra ze gecontroleerd zijn.",
+    "noSearch": "Er zijn nog geen mods om te doorzoeken. Voeg een bron toe om mods te bekijken.",
+    "clear": "Filters wissen",
+    "retryHelp": "Controleer je verbinding of bekijk de gegevens van de bron hierboven.",
+    "sort": "Sorteren op",
+    "categories": "Categorieën",
+    "signed": "Ondertekende bron",
+    "checked": "Officiële catalogus"
   },
   "categories": {
     "all": "Alles",
@@ -100,8 +117,8 @@
     "changelog": "Wat is er nieuw",
     "trust": "Kan ik dit vertrouwen?",
     "checkedBy": "Gecontroleerd op {{date}} door {{by}}",
-    "notChecked": "Niemand van aVIary heeft deze mod gecontroleerd. Hij komt rechtstreeks van {{source}}.",
-    "signedList": "Uit de lijst {{source}}, die je zelf hebt toegevoegd.",
+    "notChecked": "Niemand van GTA VIsta heeft deze mod gecontroleerd. Hij komt rechtstreeks van {{source}}.",
+    "signedList": "Ondertekend door {{source}}, een bron die je zelf hebt toegevoegd. GTA VIsta heeft deze mod niet gecontroleerd.",
     "repoAge": "Online sinds {{date}}",
     "lastUpdate": "Laatst bijgewerkt op {{date}}",
     "license": "Licentie: {{license}}",
@@ -117,15 +134,15 @@
     "factSince": "Online sinds",
     "factLicense": "Licentie",
     "factDownloads": "Downloads",
-    "inOfficialList": "In de aVIary-lijst: iemand heeft hem bekeken, de download is bestand per bestand nagekeken en bevat geen installers of spelbestanden. Nog niet in het spel geprobeerd.",
+    "inOfficialList": "Deze mod staat in de ondertekende GTA VIsta-catalogus. Controleer voor installatie of hij bij je spel past.",
     "ownInstaller": "Deze mod is geplaatst door zijn eigen installer. Aan- en uitzetten kan niet; verwijderen opent die installer.",
-    "installerNote": "Deze mod komt met een eigen installer. aVIary downloadt en controleert hem en start hem dan voor je. Aan- en uitzetten kan bij deze mod niet, verwijderen wel.",
+    "installerNote": "Deze mod komt met een eigen installer. GTA VIsta downloadt en controleert hem en start hem dan voor je. Aan- en uitzetten kan bij deze mod niet, verwijderen wel.",
     "programNote": "Na het installeren kan je {{programs}} hier met één klik openen.",
     "newest": "nieuwste",
     "installVersion": "{{version}} installeren",
     "switchVersion": "Naar {{version}} wisselen",
     "enlarge": "Groter tonen",
-    "kept": "Je houdt bewust versie {{version}}, dus aVIary biedt {{newest}} niet aan.",
+    "kept": "Je houdt bewust versie {{version}}, dus GTA VIsta biedt {{newest}} niet aan.",
     "offerUpdates": "Updates weer aanbieden"
   },
   "mymods": {
@@ -153,7 +170,8 @@
     "updatesWaiting_other": "{{count}} updates klaar",
     "kept": "versie vastgehouden",
     "runsOn": "draait op {{host}}",
-    "offFor": "uit zolang {{host}} aan staat"
+    "offFor": "uit zolang {{host}} aan staat",
+    "addFirst": "Voeg een spel toe om geïnstalleerde mods en lokale bestanden te beheren."
   },
   "settings": {
     "title": "Instellingen",
@@ -161,27 +179,22 @@
     "addGame": "Spel toevoegen",
     "active": "In gebruik",
     "use": "Gebruiken",
-    "removeGame": "Uit aVIary halen",
-    "removeGameConfirm": "{{name}} uit aVIary halen? Mods die je installeerde blijven in het spel staan; verwijder ze eerst als je ze niet wilt houden.",
+    "removeGame": "Uit GTA VIsta halen",
+    "removeGameConfirm": "{{name}} uit GTA VIsta halen? Mods die je installeerde blijven in het spel staan; verwijder ze eerst als je ze niet wilt houden.",
     "language": "Taal",
     "languageSystem": "Zoals Windows",
     "theme": "Thema",
     "dark": "Donker",
     "light": "Licht",
-    "sources": "Waar mods vandaan komen",
-    "sourcesHelp": "De eigen lijst van aVIary wordt door mensen gecontroleerd. Je kunt de GitHub-pagina van een mod of een andere modlijst toevoegen; die worden niet door aVIary gecontroleerd.",
-    "addSource": "Toevoegen",
+    "sources": "Modbronnen",
+    "sourcesHelp": "Voer een GitHub-pagina van een mod of het HTTPS-adres van index.json van een catalogus in. Voeg alleen vertrouwde bronnen toe.",
+    "addSource": "Bron toevoegen",
     "addSourcePlaceholder": "https://github.com/auteur/mod",
-    "sourceKey": "Sleutel van de lijst (niet verplicht)",
-    "sourceOfficial": "Gecontroleerd door aVIary",
+    "sourceKey": "Openbare sleutel (optioneel)",
+    "sourceOfficial": "Officiële ondertekende catalogus",
     "sourceGithub": "GitHub-pagina, niet gecontroleerd",
     "sourceList": "Modlijst, niet gecontroleerd",
     "sourceListSigned": "Modlijst met sleutel",
-    "updates": "Updates",
-    "checkUpdates": "Zoeken naar updates",
-    "upToDate": "aVIary is up-to-date.",
-    "updateReady": "Versie {{version}} staat klaar.",
-    "installUpdate": "Installeren en herstarten",
     "storage": "Opslag",
     "storageText": "Gedownloade mods nemen {{size}} in.",
     "cleanUp": "Opruimen",
@@ -189,7 +202,7 @@
     "copyDiag": "Diagnose-info kopiëren",
     "about": "Over",
     "disclaimer": "Niet verbonden aan Rockstar Games of Take-Two Interactive. Bevat geen spelbestanden. Gebruik alleen je eigen, legaal verkregen exemplaar.",
-    "openSource": "aVIary is gratis en open source (MIT).",
+    "openSource": "Gebaseerd op aVIary © 2026 CrumbleCode. Uitgebracht onder de MIT-licentie.",
     "appearance": "Weergave"
   },
   "dialogs": {
@@ -199,8 +212,8 @@
     "conflictTitle": "Er kan er maar één aan staan",
     "conflictText": "{{a}} en {{b}} kunnen niet tegelijk aan staan: ze gebruiken dezelfde plek in je spel. Welke wil je?",
     "use": "{{name}} gebruiken",
-    "unverifiedTitle": "Niet gecontroleerd door aVIary",
-    "unverifiedText": "{{mod}} komt van {{source}}. Niemand van aVIary heeft hem gecontroleerd. Installeer hem alleen als je de maker vertrouwt.",
+    "unverifiedTitle": "Niet gecontroleerd door GTA VIsta",
+    "unverifiedText": "{{mod}} komt van {{source}}. Niemand van GTA VIsta heeft hem gecontroleerd. Installeer hem alleen als je de maker vertrouwt.",
     "unverifiedYes": "Toch installeren",
     "foreignText": "Er staat een bestand van een zelf geplaatste mod in de weg. We zetten het opzij en zetten het terug als je deze mod verwijdert.",
     "untestedText": "{{mod}} is nog niet getest met jouw spel. Waarschijnlijk werkt hij, maar zeker weten doen we het niet.",
@@ -226,7 +239,7 @@
     "madeForText": "{{mod}} is gemaakt voor {{builds}}. Misschien werkt hij met jouw spel, maar niemand heeft het al geprobeerd.",
     "runInstaller": "De installer van {{mod}} is open. Rond hem af in zijn eigen venster.",
     "runUninstaller": "De installer van {{mod}} is open om hem te verwijderen. Rond het af in dat venster.",
-    "removeOwnInstaller": "{{mod}} heeft een eigen installer. aVIary opent die nu om de mod te verwijderen.",
+    "removeOwnInstaller": "{{mod}} heeft een eigen installer. GTA VIsta opent die nu om de mod te verwijderen.",
     "hostText": "{{host}} heeft een eigen {{helper}}. Deze draaien daarop, vanuit de plugins-map van {{host}}: {{mods}}.",
     "hostOff": "{{helper}} zelf gaat uit zolang {{host}} aan staat: er kan er maar één in het spel draaien. Het gaat weer aan als {{host}} weg is.",
     "movedOn": "Draait nu op de eigen ViceHook van {{host}}, vanuit de plugins-map: {{mods}}.",
@@ -238,7 +251,7 @@
     "offForText": "{{host}} staat aan en heeft een eigen {{mod}}, waar je {{mod}}-mods nu op draaien. Er kan er maar één in het spel draaien. Wil je {{mod}} zelf gebruiken, zet dan {{host}} uit: je {{mod}}-mods gaan dan terug.",
     "offForYes": "{{host}} uitzetten",
     "refreshedTitle": "Mods bijgewerkt",
-    "refreshedText": "De modlijst heeft veranderd hoe deze geïnstalleerd worden, dus aVIary heeft ze opnieuw neergezet: {{mods}}. Je instellingen blijven.",
+    "refreshedText": "De modlijst heeft veranderd hoe deze geïnstalleerd worden, dus GTA VIsta heeft ze opnieuw neergezet: {{mods}}. Je instellingen blijven.",
     "hostOwn": "De eigen {{files}} van je game in de mods-map gaat uit zolang {{host}} aan staat, en weer aan als {{host}} weggaat.",
     "ownOff": "De eigen {{files}} van je game staat uit zolang VISE aan staat: er kan maar één ViceHook draaien.",
     "ownOn": "De eigen {{files}} van je game staat weer aan.",
@@ -263,19 +276,8 @@
     "not_found": "We konden niet vinden wat we zochten.",
     "invalid": "Dit kan niet met jouw spel.",
     "other": "Er ging iets mis.",
-    "sources": "Sommige modbronnen konden niet geladen worden."
-  },
-  "appUpdate": {
-    "title": "aVIary {{version}} is er",
-    "subtitle": "Er staat een nieuwe versie klaar.",
-    "install": "Nu installeren",
-    "later": "Later",
-    "pill": "Update {{version}}",
-    "downloading": "Downloaden…",
-    "downloadingPct": "Downloaden… {{pct}}%",
-    "installing": "Installeren… aVIary start vanzelf opnieuw.",
-    "failed": "De update kon niet worden geïnstalleerd. Controleer je internet en probeer opnieuw.",
-    "auto": "zoekt zelf naar nieuwe versies"
+    "sources": "Sommige modbronnen konden niet geladen worden.",
+    "managed_elsewhere": "Een andere modbeheerder gebruikt dit spel of deze modmap al. Kies een aparte installatie."
   },
   "fit": {
     "works": "Werkt met {{build}}",
@@ -285,7 +287,7 @@
     "madeFor": "Gemaakt voor {{builds}}",
     "broken": "Werkt niet met {{build}}",
     "impossible": "Kan niet met {{build}}",
-    "impossibleHelp": "Deze mod (of een hulpprogramma dat hij nodig heeft) moet naast het spelprogramma staan. {{build}} houdt dat programma in de spelmap, en daar verandert aVIary nooit iets.",
+    "impossibleHelp": "Deze mod (of een hulpprogramma dat hij nodig heeft) moet naast het spelprogramma staan. {{build}} houdt dat programma in de spelmap, en daar verandert GTA VIsta nooit iets.",
     "untestedHelp": "Niemand heeft deze mod al bevestigd op {{build}} of een build uit dezelfde familie.",
     "madeForHelp": "Gemaakt en getest voor {{builds}}, die mods anders laden dan {{build}}. Misschien werkt hij toch."
   },
@@ -321,17 +323,17 @@
     "namePlaceholder": "bv. Co-op-avond",
     "create": "Maken",
     "shareTitle": "“{{name}}” delen",
-    "shareText": "Kopieer deze regel en plaats hem waar je wil (Reddit, Discord). Anderen plakken hem bij Importeren; aVIary installeert wat ze missen.",
+    "shareText": "Deel deze code met andere GTA VIsta-gebruikers. Ze kunnen de lijst bekijken voordat ze hem importeren.",
     "copy": "Kopiëren",
     "importTitle": "Een modlijst importeren",
-    "importText": "Plak een modlijst: de regel die begint met AVIARY-LIST:, of een link ernaar.",
+    "importText": "Plak een GTAVISTA-LIST:-code of een GTA VIsta-link naar een lijst.",
     "check": "Nakijken",
     "importing": "{{name}} klaarzetten…",
     "installAndSwitch_one": "{{count}} mod installeren en wisselen",
     "installAndSwitch_other": "{{count}} mods installeren en wisselen",
     "switchNow": "Naar deze lijst wisselen",
     "counts": "{{install}} te installeren, {{have}} al aanwezig",
-    "newSources": "Sommige mods komen uit lijsten of GitHub-repo’s die aVIary niet heeft nagekeken. Doorgaan voegt deze bronnen toe:",
+    "newSources": "Sommige mods komen uit lijsten of GitHub-repo’s die GTA VIsta niet heeft nagekeken. Doorgaan voegt deze bronnen toe:",
     "status": {
       "installed": "Al aanwezig",
       "install": "Wordt geïnstalleerd",
@@ -339,14 +341,17 @@
       "not_found": "Niet gevonden",
       "not_switchable": "Eigen installer"
     },
-    "shareLinkText": "Of deel hem als link: wie erop klikt, opent de lijst in aVIary.",
-    "copyLink": "Link kopiëren"
+    "shareLinkText": "Of kopieer een link die de lijst opent in GTA VIsta.",
+    "copyLink": "Link kopiëren",
+    "addFirst": "Voeg een spel toe om modlijsten te maken, delen of importeren.",
+    "noEnabled": "Schakel mods in via Mijn mods om ze aan deze lijst toe te voegen."
   },
   "links": {
     "bad": "Die link kon niet gelezen worden.",
     "copyMod": "Installatielink kopiëren",
-    "copyModHelp": "Een link die deze mod opent in aVIary, voor een README, Reddit of Discord",
-    "copied": "Link gekopieerd"
+    "copyModHelp": "Kopieer een link die deze mod in GTA VIsta opent",
+    "copied": "Link gekopieerd",
+    "notFound": "Deze mod ontbreekt in de officiële GTA VIsta-catalogus."
   },
   "extras": {
     "title": "Extra onderdelen",
@@ -357,12 +362,17 @@
     "ready": "Geïnstalleerd op {{date}}",
     "notYet": "Nog niet geïnstalleerd.",
     "size": "Neemt ongeveer {{size}} in.",
-    "busy": "Bezig met installeren… dit kan 10 tot 30 minuten duren. Je kunt aVIary gewoon blijven gebruiken.",
+    "busy": "Bezig met installeren… dit kan 10 tot 30 minuten duren. Je kunt GTA VIsta gewoon blijven gebruiken.",
     "confirmTitle": "{{name}} installeren?",
-    "confirmText": "aVIary haalt alles zelf binnen uit de gecontroleerde lijst: een Python-omgeving en de pakketten die voor deze mod opgegeven zijn (elk gecontroleerd op zijn hash), en zet ze in een eigen map. Er wordt niets uit de mod uitgevoerd. Er is ongeveer {{size}} nodig; op die schijf is {{free}} vrij.",
+    "confirmText": "GTA VIsta haalt alles zelf binnen uit de gecontroleerde lijst: een Python-omgeving en de pakketten die voor deze mod opgegeven zijn (elk gecontroleerd op zijn hash), en zet ze in een eigen map. Er wordt niets uit de mod uitgevoerd. Er is ongeveer {{size}} nodig; op die schijf is {{free}} vrij.",
     "noSpace": "Er is niet genoeg vrije ruimte: er is ongeveer {{size}} nodig plus 1 GB marge, en er is {{free}} vrij. Maak eerst ruimte vrij.",
     "failed": "Installeren is niet gelukt: {{detail}}",
     "stopped": "Gestopt. Er is niets bewaard.",
     "on": "Zet de mod eerst aan."
+  },
+  "window": {
+    "maximize": "Maximaliseren",
+    "minimize": "Minimaliseren",
+    "restore": "Herstellen"
   }
 }

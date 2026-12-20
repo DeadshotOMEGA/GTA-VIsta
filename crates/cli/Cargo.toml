@@ -1,6 +1,6 @@
 [package]
 name = "aviary-cli"
-description = "Every aVIary engine function on the command line"
+description = "Every GTA VIsta engine function on the command line"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -9,7 +9,7 @@ repository.workspace = true
 authors.workspace = true
 
 [[bin]]
-name = "aviary-cli"
+name = "gtavista-cli"
 path = "src/main.rs"
 
 [dependencies]

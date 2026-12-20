@@ -83,7 +83,7 @@ fn entry(
         fit: Default::default(),
         key: id.into(),
         source_id: "official".into(),
-        source_name: "aVIary".into(),
+        source_name: "GTA VIsta".into(),
         trust: Trust::Checked,
         entry: ModEntry {
             schema: 1,
@@ -271,7 +271,7 @@ impl World {
         };
         let probe = Arc::new(FakeProbe(AtomicBool::new(false)));
         let engine = Engine::new(
-            DataDirs::new(root.join("aviary-home")),
+            DataDirs::new(root.join("gtavista-home")),
             Arc::new(Net::new().unwrap()),
             probe.clone(),
         );
@@ -1074,7 +1074,7 @@ fn fix_brings_back_copies_set_aside_by_an_earlier_clash() {
         .set_enabled(t, "hook-b", false, false, &[])
         .unwrap();
     // Make it look like the old clash: hook-b's parked copy went to the backups instead.
-    let home = w.root.join("aviary-home");
+    let home = w.root.join("gtavista-home");
     let parked: Vec<_> = walkdir::WalkDir::new(home.join("parked"))
         .into_iter()
         .filter_map(|e| e.ok())

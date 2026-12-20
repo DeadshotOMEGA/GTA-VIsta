@@ -1,14 +1,15 @@
 {
-  "name": "aviary",
+  "name": "gtavista",
   "private": true,
-  "version": "0.1.9",
+  "version": "0.1.0-preview.1",
   "type": "module",
   "scripts": {
     "dev": "vite",
     "build": "tsc -b && vite build",
     "lint": "oxlint",
     "preview": "vite preview",
-    "tauri": "tauri"
+    "tauri": "tauri",
+    "test": "node --test tests/*.test.mjs"
   },
   "dependencies": {
     "@fontsource-variable/inter": "^5.3.2",
@@ -17,8 +18,6 @@
     "@tauri-apps/api": "^2.13.0",
     "@tauri-apps/plugin-dialog": "^2.9.0",
     "@tauri-apps/plugin-opener": "^2.7.3",
-    "@tauri-apps/plugin-process": "^2.4.0",
-    "@tauri-apps/plugin-updater": "^2.14.1",
     "i18next": "^27.2.12",
     "lucide-react": "^1.94.0",
     "react": "^19.3.1",
@@ -35,6 +34,6 @@
     "typescript": "~7.0.2",
     "vite": "^8.4.4"
   },
-  "description": "aVIary desktop app",
+  "description": "GTA VIsta desktop mod manager",
   "license": "MIT"
 }

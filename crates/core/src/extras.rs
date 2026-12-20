@@ -1,10 +1,10 @@
 //! Optional parts of a mod (`model::Extra`), set up on request once the mod is in: a Python
 //! environment made with uv, downloaded files and a few ini values.
 //!
-//! aVIary does every step itself from what the signed index lists. uv is a pinned release checked by
+//! GTA VIsta does every step itself from what the signed index lists. uv is a pinned release checked by
 //! its SHA-256; every package is pinned with its hash and installed without resolving or building
 //! anything; every file is checked by its SHA-256. No script from the mod ever runs. The part lives in
-//! aVIary's data folder (`extras\<install>\<mod>\<id>`), never in the game's folders.
+//! GTA VIsta's data folder (`extras\<install>\<mod>\<id>`), never in the game's folders.
 
 use std::io::{BufRead, BufReader};
 use std::path::{Path, PathBuf};
@@ -24,7 +24,7 @@ use crate::paths::{DataDirs, TokenPath};
 use crate::state::{ExtraRecord, IniRecord};
 use crate::tx::Tx;
 
-/// The uv release aVIary uses, checked by its hash before it is unpacked.
+/// The uv release GTA VIsta uses, checked by its hash before it is unpacked.
 pub const UV_VERSION: &str = "0.13.15";
 const UV_URL: &str =
     "https://github.com/astral-sh/uv/releases/download/0.13.15/uv-x86_64-pc-windows-msvc.zip";
@@ -80,7 +80,7 @@ fn tidy(line: &str, dirs: &DataDirs) -> String {
     let mut s = line.trim_end().to_string();
     let home = dirs.home.to_string_lossy().to_string();
     if !home.is_empty() {
-        s = s.replace(&home, "<aVIary>");
+        s = s.replace(&home, "<GTA VIsta>");
     }
     if let Some(up) = std::env::var_os("USERPROFILE") {
         let up = up.to_string_lossy().to_string();
@@ -101,7 +101,7 @@ fn run(
 ) -> Result<()> {
     let mut cmd = Command::new(uv);
     cmd.args(args);
-    // Only what aVIary sets: no uv or pip settings from the user's environment or config files.
+    // Only what GTA VIsta sets: no uv or pip settings from the user's environment or config files.
     for (k, _) in std::env::vars_os() {
         let k = k.to_string_lossy().to_ascii_uppercase();
         if k.starts_with("UV_")
@@ -240,7 +240,7 @@ fn fetch_checked(
     std::fs::rename(&part, dest).ctx(|| dest.display().to_string())
 }
 
-/// uv, from aVIary's tools folder; downloaded and checked the first time.
+/// uv, from GTA VIsta's tools folder; downloaded and checked the first time.
 fn ensure_uv(engine: &Engine, log: &(dyn Fn(&str) + Sync), cancel: &AtomicBool) -> Result<PathBuf> {
     let dir = engine
         .dirs
@@ -444,7 +444,7 @@ impl Engine {
                 let src = tp.resolve(&roots);
                 if sha256_file(&src)? != f.sha256 {
                     return Err(Error::Invalid(format!(
-                        "{} changed since aVIary placed it; repair {name} first",
+                        "{} changed since GTA VIsta placed it; repair {name} first",
                         c.from
                     )));
                 }
@@ -484,6 +484,7 @@ impl Engine {
             let _ = archive::remove_tree(&staging);
             return Err(e);
         }
+        self.guard(t)?;
         let (roots, mut state) = (t.roots(), self.state(t)?);
         let mut tx = Tx::begin(&self.dirs, &t.install.id, "extra")?;
         let dir_s = dir.to_string_lossy().to_string();
@@ -571,7 +572,7 @@ impl Engine {
     }
 }
 
-/// Deletes an extra's folder, but only inside aVIary's extras folder.
+/// Deletes an extra's folder, but only inside GTA VIsta's extras folder.
 pub fn remove_extra_dir(dirs: &DataDirs, dir: &Path) -> Result<()> {
     let base = dirs.home.join("extras");
     if !dir.starts_with(&base) || dir == base {

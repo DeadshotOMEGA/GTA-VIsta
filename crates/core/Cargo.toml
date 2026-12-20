@@ -1,6 +1,6 @@
 [package]
 name = "aviary-core"
-description = "aVIary engine: registry, detection, download, verification, deploy, state"
+description = "GTA VIsta engine: registry, detection, download, verification, deploy, state"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

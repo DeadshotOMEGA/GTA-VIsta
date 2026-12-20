@@ -1,4 +1,4 @@
-//! aVIary's own settings: the game installs it manages, mod sources and preferences.
+//! GTA VIsta's own settings: the game installs it manages, mod sources and preferences.
 
 use std::path::{Path, PathBuf};
 
@@ -18,7 +18,7 @@ pub enum Origin {
     Manual,
 }
 
-/// One game build aVIary manages.
+/// One game build GTA VIsta manages.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub struct Install {
     pub id: String,
@@ -82,13 +82,13 @@ pub fn build_root(exe_dir: &Path) -> PathBuf {
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum SourceKind {
-    /// Another mod list in aVIary's format. With a public key it is verified like the official one.
+    /// Another mod list in GTA VIsta's format. With a public key it is verified like the official one.
     Registry {
         url: String,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         public_key: Option<String>,
     },
-    /// A mod author's GitHub repo: aVIary follows its releases. Not checked by aVIary's curators.
+    /// A mod author's GitHub repo: GTA VIsta follows its releases. Not checked by GTA VIsta's curators.
     Github { owner: String, repo: String },
 }
 

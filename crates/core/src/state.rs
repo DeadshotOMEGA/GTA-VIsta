@@ -1,4 +1,4 @@
-//! What aVIary has put into one build: every file, who owns it and whether it is on.
+//! What GTA VIsta has put into one build: every file, who owns it and whether it is on.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
@@ -20,7 +20,7 @@ pub struct FileRecord {
     pub size: u64,
 }
 
-/// A file that was in the way and that aVIary set aside, to be put back on uninstall.
+/// A file that was in the way and that GTA VIsta set aside, to be put back on uninstall.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub struct BackupRecord {
     pub original: TokenPath,
@@ -53,7 +53,7 @@ pub struct InstalledMod {
     pub installed_at: String,
     #[serde(default)]
     pub how_to_use: BTreeMap<String, String>,
-    /// Programs of the mod that aVIary may start (each one of `files`).
+    /// Programs of the mod that GTA VIsta may start (each one of `files`).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub programs: Vec<ProgramRecord>,
     /// Set for a mod that its own installer put in place; it has no `files`.
@@ -62,7 +62,7 @@ pub struct InstalledMod {
     /// ini values this mod set while it is on.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub ini: Vec<IniRecord>,
-    /// Optional parts set up for this mod (they live in aVIary's data folder).
+    /// Optional parts set up for this mod (they live in GTA VIsta's data folder).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub extras: Vec<ExtraRecord>,
     /// Helpers this mod brings its own copy of (from its version's `provides`).
@@ -72,12 +72,12 @@ pub struct InstalledMod {
     /// for `{mods}` are in that mod's plugins folder.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub host: Option<HostRecord>,
-    /// Set on a helper that aVIary switched off because this mod brings its own copy of it; it comes
+    /// Set on a helper that GTA VIsta switched off because this mod brings its own copy of it; it comes
     /// back on once that copy is gone. Any other switch clears it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub off_for: Option<String>,
     /// Fingerprint of the list entry's rules for this version when it was placed. When the list changes
-    /// them for the same version, aVIary places it again. Missing in records from before 0.1.7.
+    /// them for the same version, GTA VIsta places it again. Missing in records from before 0.1.7.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub spec: Option<String>,
 }
@@ -107,7 +107,7 @@ pub struct HostRecord {
     pub files: Vec<TokenPath>,
 }
 
-/// An optional part aVIary set up for a mod.
+/// An optional part GTA VIsta set up for a mod.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub struct ExtraRecord {
     pub id: String,
@@ -168,7 +168,7 @@ pub struct InstallState {
     pub mods: BTreeMap<String, InstalledMod>,
     #[serde(default)]
     pub backups: Vec<BackupRecord>,
-    /// Manually placed files aVIary switched off (renamed to `.off`).
+    /// Manually placed files GTA VIsta switched off (renamed to `.off`).
     #[serde(default)]
     pub foreign_disabled: Vec<TokenPath>,
     /// Of those, the ones switched off because a mod that is on brings its own copy (path -> that
@@ -177,7 +177,7 @@ pub struct InstallState {
     pub foreign_off_for: BTreeMap<String, String>,
     #[serde(default)]
     pub safe_mode: Option<SafeMode>,
-    /// Folders aVIary created in the build (removed again once empty).
+    /// Folders GTA VIsta created in the build (removed again once empty).
     #[serde(default)]
     pub created_dirs: Vec<TokenPath>,
     /// Saved mod lists (the active one is kept up to date from what is on when switching away).
@@ -262,7 +262,7 @@ impl InstallState {
     }
 }
 
-/// Removes the state file of an install (when the user removes the install from aVIary).
+/// Removes the state file of an install (when the user removes the install from GTA VIsta).
 pub fn forget(dirs: &DataDirs, install_id: &str) -> Result<()> {
     let p = InstallState::path(dirs, install_id);
     match std::fs::remove_file(&p) {
@@ -273,7 +273,7 @@ pub fn forget(dirs: &DataDirs, install_id: &str) -> Result<()> {
 }
 
 /// Where a switched-off file of mod `key` is kept when its `.off` name is taken by another mod's copy
-/// of the same file (several mods ship their own `ViceHook.dll`): in aVIary's data folder, one place
+/// of the same file (several mods ship their own `ViceHook.dll`): in GTA VIsta's data folder, one place
 /// per mod, so every switched-off copy survives.
 pub fn parked_path(
     dirs: &DataDirs,

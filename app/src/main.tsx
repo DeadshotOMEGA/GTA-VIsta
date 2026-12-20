@@ -7,21 +7,18 @@ import './styles/tokens.css'
 import './index.css'
 import './i18n'
 import App from './App.tsx'
-import { AppUpdateProvider } from './update/AppUpdateProvider'
 
 const queryClient = new QueryClient({
   defaultOptions: {
-    // Data comes from the local backend: no refetch on window focus, one retry at most.
-    queries: { refetchOnWindowFocus: false, retry: 1, staleTime: 60_000 },
+    // The local backend can still open games and serve verified cached data offline.
+    queries: { networkMode: 'always', refetchOnWindowFocus: false, retry: 1, staleTime: 60_000 },
   },
 })
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <QueryClientProvider client={queryClient}>
-      <AppUpdateProvider>
-        <App />
-      </AppUpdateProvider>
+      <App />
     </QueryClientProvider>
   </StrictMode>,
 )

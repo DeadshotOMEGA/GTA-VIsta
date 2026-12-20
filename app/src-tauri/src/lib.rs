@@ -1,4 +1,4 @@
-//! Tauri shell for aVIary: a thin layer that exposes `aviary-core` to the React UI.
+//! Tauri shell for GTA VIsta: a thin layer that exposes `aviary-core` to the React UI.
 //!
 //! Every command runs its work on a blocking thread so the window never freezes, and returns errors as
 //! `{ kind, detail }`; the UI turns `kind` into one plain sentence and one button.
@@ -50,7 +50,7 @@ struct App {
     session: Mutex<Session>,
     catalog: Mutex<Option<Arc<Catalog>>>,
     scan_stop: AtomicBool,
-    /// aviary:// links the app was opened with and the window has not picked up yet.
+    /// gtavista:// links the app was opened with and the window has not picked up yet.
     links: Mutex<Vec<String>>,
     /// Set to stop the extra being set up.
     extra_stop: Arc<AtomicBool>,
@@ -58,10 +58,10 @@ struct App {
     extra_busy: AtomicBool,
 }
 
-/// The aviary:// links among command-line arguments (Windows passes the clicked link as one).
+/// The gtavista:// links among command-line arguments (Windows passes the clicked link as one).
 fn links_in(args: &[String]) -> Vec<String> {
     args.iter()
-        .filter(|a| a.len() < 20_000 && a.to_ascii_lowercase().starts_with("aviary://"))
+        .filter(|a| a.len() < 20_000 && a.to_ascii_lowercase().starts_with("gtavista://"))
         .take(4)
         .cloned()
         .collect()
@@ -235,7 +235,7 @@ async fn add_install(app: AppState<'_>, detected: Detected, make_active: bool) -
     let app = app.inner().clone();
     blocking(move || {
         let mut s = lock(&app.session);
-        let id = s.add_detected(&detected, Origin::Manual, None, None);
+        let id = s.add_detected(&detected, Origin::Manual, None, None)?;
         if make_active {
             s.config.active = Some(id);
         }
@@ -264,6 +264,7 @@ async fn set_active(app: AppState<'_>, id: String) -> Res<Boot> {
     blocking(move || {
         let mut s = lock(&app.session);
         if s.config.installs.iter().any(|i| i.id == id) {
+            s.target(&s.builds_offline(), Some(&id))?;
             s.config.active = Some(id);
             s.save()?;
         }
@@ -554,8 +555,8 @@ async fn import_preview(app: AppState<'_>, text: String) -> Res<ImportPreview> {
     .await
 }
 
-/// Starts one of a mod's own programs (a co-op launcher, a companion app). Only a file aVIary placed
-/// for that mod and that is unchanged since; it runs from its own folder and aVIary does not wait.
+/// Starts one of a mod's own programs (a co-op launcher, a companion app). Only a file GTA VIsta placed
+/// for that mod and that is unchanged since; it runs from its own folder and GTA VIsta does not wait.
 #[tauri::command]
 async fn launch_program(app: AppState<'_>, key: String, index: usize) -> Res<()> {
     let app = app.inner().clone();
@@ -633,7 +634,7 @@ async fn install_extra(handle: AppHandle, app: AppState<'_>, key: String, id: St
         let cat = catalog_for(&app2, false);
         let (engine, install) = {
             let s = lock(&app2.session);
-            let install = s.install(None)?.clone();
+            let install = s.target(&cat.builds, None)?.install.clone();
             let e = aviary_core::engine::Engine::new(
                 s.engine.dirs.clone(),
                 s.engine.http.clone(),
@@ -692,7 +693,7 @@ fn spawn(p: &aviary_core::engine::RunProgram) -> Res<std::process::Child> {
     }
     cmd.spawn().map_err(|e| {
         if e.raw_os_error() == Some(740) {
-            UiError::from("This program asks for administrator rights, which aVIary does not give. Start it yourself from its folder if you trust it.".to_string())
+            UiError::from("This program asks for administrator rights, which GTA VIsta does not give. Start it yourself from its folder if you trust it.".to_string())
         } else {
             UiError::from(e.to_string())
         }
@@ -795,7 +796,7 @@ fn open_link(handle: AppHandle, url: String) -> Res<()> {
     if !aviary_core::forge::trusted_web(&url) {
         return Err(UiError {
             kind: "invalid".into(),
-            detail: "only links to GitHub and the mod hosts aVIary knows can be opened".into(),
+            detail: "only links to GitHub and the mod hosts GTA VIsta knows can be opened".into(),
         });
     }
     handle
@@ -817,9 +818,9 @@ struct SourceView {
 fn sources_view(s: &Session) -> Vec<SourceView> {
     let mut v = vec![SourceView {
         id: OFFICIAL_ID.into(),
-        name: "aVIary".into(),
+        name: "GTA VIsta".into(),
         kind: "official".into(),
-        detail: "github.com/CrumbleCode/aVIary-registry".into(),
+        detail: "github.com/DeadshotOMEGA/GTA-VIsta-registry".into(),
         enabled: true,
         removable: false,
     }];
@@ -984,7 +985,7 @@ async fn diagnostics(app: AppState<'_>) -> Res<String> {
     blocking(move || {
         let s = lock(&app.session);
         let mut out = format!(
-            "aVIary {}\nWindows: {}\n\n",
+            "GTA VIsta {}\nWindows: {}\n\n",
             aviary_core::VERSION,
             std::env::consts::OS
         );
@@ -1035,7 +1036,7 @@ async fn diagnostics(app: AppState<'_>) -> Res<String> {
                 if src.enabled { "" } else { "off" }
             ));
         }
-        let log = s.dirs.logs().join("aviary.log");
+        let log = s.dirs.logs().join("gtavista.log");
         if let Ok(text) = std::fs::read_to_string(log) {
             out.push_str("\nRecent log:\n");
             let lines: Vec<&str> = text.lines().collect();
@@ -1054,7 +1055,7 @@ pub fn run() {
     let session = match Session::open() {
         Ok(s) => s,
         Err(e) => {
-            eprintln!("aVIary could not open its data folder: {e}");
+            eprintln!("GTA VIsta could not open its data folder: {e}");
             std::process::exit(1);
         }
     };
@@ -1088,7 +1089,7 @@ pub fn run() {
                 .targets([
                     tauri_plugin_log::Target::new(tauri_plugin_log::TargetKind::Folder {
                         path: logs,
-                        file_name: Some("aviary".into()),
+                        file_name: Some("gtavista".into()),
                     }),
                     tauri_plugin_log::Target::new(tauri_plugin_log::TargetKind::Stdout),
                 ])
@@ -1098,8 +1099,6 @@ pub fn run() {
         .plugin(tauri_plugin_deep_link::init())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
-        .plugin(tauri_plugin_updater::Builder::new().build())
-        .plugin(tauri_plugin_process::init())
         .manage(state)
         .invoke_handler(tauri::generate_handler![
             bootstrap,
@@ -1150,5 +1149,40 @@ pub fn run() {
             diagnostics,
         ])
         .run(tauri::generate_context!())
-        .expect("error while running aVIary");
+        .expect("error while running GTA VIsta");
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn accepts_our_own_protocol_only() {
+        let args = [
+            "gtavista.exe",
+            "aviary://mod/legacy",
+            "gtavista://mod/test",
+            "GTAVISTA://list/12345678",
+        ];
+        assert_eq!(links_in(&args.map(String::from)), &args[2..]);
+    }
+
+    #[test]
+    fn new_profile_can_browse_without_selecting_a_game() {
+        let tmp = tempfile::tempdir().unwrap();
+        let session = Session::open_at(
+            tmp.path().join("fresh"),
+            Arc::new(aviary_core::net::Net::new().unwrap()),
+            Arc::new(aviary_core::engine::SystemProbe),
+        )
+        .unwrap();
+        assert!(session.config.active_install().is_none());
+        let sources = sources_view(&session);
+        assert_eq!(sources.len(), 1);
+        assert_eq!(
+            sources[0].detail,
+            "github.com/DeadshotOMEGA/GTA-VIsta-registry"
+        );
+        assert!(sources[0].enabled && !sources[0].removable);
+    }
 }

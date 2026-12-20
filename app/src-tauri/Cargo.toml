@@ -1,6 +1,6 @@
 [package]
 name = "aviary-app"
-description = "aVIary desktop app"
+description = "GTA VIsta desktop app"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -26,8 +26,9 @@ tauri-plugin-dialog = "2"
 tauri-plugin-opener = "2"
 tauri-plugin-single-instance = "2"
 tauri-plugin-deep-link = "2"
-tauri-plugin-updater = "2"
-tauri-plugin-process = "2"
 
 [lints]
 workspace = true
+
+[dev-dependencies]
+tempfile = "3.27.0"

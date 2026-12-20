@@ -1,24 +1,21 @@
-/** aviary:// links: what a clicked link asks the app to show. Never installs by itself. */
+/** Links may open a detail page or a list preview. They never install a mod. */
 export type AppLink = { kind: 'mod'; id: string } | { kind: 'list'; text: string }
 
 export function parseLink(raw: string): AppLink | null {
-  const m = /^aviary:\/\/([a-z]+)\/?(.*)$/i.exec(raw.trim())
-  if (!m) return null
-  const kind = m[1].toLowerCase()
-  const rest = m[2].replace(/\/+$/, '')
-  if (kind === 'mod' || kind === 'install') {
-    const id = decodeURIComponent(rest.split(/[/?#]/)[0] ?? '')
-    return /^[a-z0-9][a-z0-9._-]{0,63}$/i.test(id) ? { kind: 'mod', id: id.toLowerCase() } : null
+  if (raw.length >= 20_000) return null
+  const match = /^gtavista:\/\/(mod|list)\/([^/?#]+)\/?$/i.exec(raw.trim())
+  if (!match) return null
+  try {
+    const value = decodeURIComponent(match[2])
+    if (match[1].toLowerCase() === 'mod') {
+      return /^[a-z0-9][a-z0-9._-]{0,63}$/i.test(value) ? { kind: 'mod', id: value.toLowerCase() } : null
+    }
+    const code = value.replace(/^GTAVISTA-LIST:/i, '')
+    return /^[A-Za-z0-9_-]{8,}$/.test(code) ? { kind: 'list', text: 'GTAVISTA-LIST:' + code } : null
+  } catch {
+    return null
   }
-  if (kind === 'list') {
-    const code = decodeURIComponent(rest).replace(/^AVIARY-LIST:/i, '')
-    return /^[A-Za-z0-9_-]{8,}$/.test(code) ? { kind: 'list', text: `AVIARY-LIST:${code}` } : null
-  }
-  return null
 }
 
-/** The https page that hands a link to the app (GitHub and Reddit do not open aviary:// links). */
-export const LINK_PAGE = 'https://aviary.at/open/'
-
-export const modLink = (id: string) => `${LINK_PAGE}?mod=${encodeURIComponent(id)}`
-export const listLink = (code: string) => `${LINK_PAGE}?list=${encodeURIComponent(code.replace(/^AVIARY-LIST:/, ''))}`
+export const modLink = (id: string) => 'gtavista://mod/' + encodeURIComponent(id)
+export const listLink = (code: string) => 'gtavista://list/' + encodeURIComponent(code.replace(/^GTAVISTA-LIST:/, ''))

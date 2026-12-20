@@ -16,6 +16,7 @@ use crate::guess::{PROXY_NAMES, guess};
 use crate::library::{self, Item};
 use crate::model::{BuildDef, ModKind, ModVersion, compare_versions, localized};
 use crate::net::{Http, Progress};
+use crate::ownership;
 use crate::paths::{DataDirs, RootToken, Roots, TokenPath};
 use crate::rules::{self, Placement};
 use crate::state::{
@@ -160,7 +161,7 @@ pub struct InstallPlan {
 #[derive(Debug, Clone, Default, Serialize)]
 pub struct Report {
     pub done: Vec<String>,
-    /// Files the user changed, which aVIary left alone or kept in backups.
+    /// Files the user changed, which GTA VIsta left alone or kept in backups.
     pub changed_files: Vec<String>,
     /// Manually placed files moved aside to make room.
     pub backed_up: Vec<String>,
@@ -185,7 +186,7 @@ pub struct Report {
     pub foreign_on: Vec<String>,
 }
 
-/// A program aVIary may start for the user, checked against what was installed.
+/// A program GTA VIsta may start for the user, checked against what was installed.
 #[derive(Debug, Clone, Serialize)]
 pub struct RunProgram {
     pub path: PathBuf,
@@ -233,7 +234,7 @@ fn now() -> String {
     chrono::Utc::now().to_rfc3339()
 }
 
-/// Converts a folder inside the roots back to a token path (for folders aVIary creates).
+/// Converts a folder inside the roots back to a token path (for folders GTA VIsta creates).
 fn to_token(roots: &Roots, p: &Path) -> Option<TokenPath> {
     let mk = |root: RootToken, base: &Path| -> Option<TokenPath> {
         let rel = p.strip_prefix(base).ok()?;
@@ -258,8 +259,9 @@ impl Engine {
         InstallState::load(&self.dirs, &t.install.id)
     }
 
-    /// Refuses to change anything while the game runs.
+    /// Recheck even for a target that was resolved earlier or built outside a Session.
     pub fn guard(&self, t: Target) -> Result<()> {
+        ownership::check_target(t)?;
         let running = self.probe.running(&t.build.processes);
         if running.is_empty() {
             Ok(())
@@ -697,6 +699,8 @@ impl Engine {
             .values()
             .filter_map(|m| m.host.as_ref().map(|h| (m.key.clone(), h.key.clone())))
             .collect();
+        // The download can take long enough for another manager to claim this install.
+        self.guard(t)?;
         let mut tx = Tx::begin(&self.dirs, &t.install.id, "apply")?;
         for key in disable_first {
             if let Some(mut m) = state.mods.get(key).cloned()
@@ -764,7 +768,7 @@ impl Engine {
                         &mut report,
                     )?;
                     provide_files(&mut m, catalog);
-                    // Parts set up for the old version stay (in aVIary's data folder), and so does why
+                    // Parts set up for the old version stay (in GTA VIsta's data folder), and so does why
                     // it is off (VISE's own ViceHook runs instead): it comes back on when VISE goes.
                     if let Some(o) = &old {
                         m.extras = o.extras.clone();
@@ -829,6 +833,7 @@ impl Engine {
         catalog: &Catalog,
         progress: Progress,
     ) -> Result<Report> {
+        ownership::check_target(t)?;
         let state = self.state(t)?;
         let mut steps = vec![];
         let mut stamp = vec![];
@@ -1075,7 +1080,7 @@ impl Engine {
             .map(|v| v.version.clone()))
     }
 
-    /// Removes a mod: only files that still match what aVIary put there; changed files go to backups.
+    /// Removes a mod: only files that still match what GTA VIsta put there; changed files go to backups.
     /// Files that were in the way are put back. Fails if other mods need it, unless `cascade`.
     pub fn uninstall(&self, t: Target, key: &str, cascade: bool) -> Result<Report> {
         let (roots, mut state) = self.prepare(t)?;
@@ -1154,7 +1159,7 @@ impl Engine {
 
     // ----- manually placed files -------------------------------------------------------------------
 
-    /// Mod files in the build that aVIary did not put there: `.dll`/`.asi` in the mods folder and known
+    /// Mod files in the build that GTA VIsta did not put there: `.dll`/`.asi` in the mods folder and known
     /// loader names beside the exe. Nothing else is ever shown or touched.
     pub fn foreign(&self, t: Target) -> Result<Vec<ForeignFile>> {
         let state = self.state(t)?;
@@ -1254,7 +1259,7 @@ impl Engine {
                 && PROXY_NAMES.contains(&name.as_str()));
         if !allowed {
             return Err(Error::Invalid(format!(
-                "{path} is not a mod file aVIary may touch"
+                "{path} is not a mod file GTA VIsta may touch"
             )));
         }
         let held = state
@@ -1372,6 +1377,7 @@ impl Engine {
 
     /// Finishes or undoes an interrupted change, then compares the state with the disk.
     pub fn repair(&self, t: Target) -> Result<RepairReport> {
+        ownership::check_target(t)?;
         let recovery = tx::recover(&self.dirs, &t.install.id)?;
         let state = self.state(t)?;
         let roots = t.roots();
@@ -1443,6 +1449,7 @@ impl Engine {
             }
         };
         let mut report = Report::default();
+        self.guard(t)?;
         let mut tx = Tx::begin(&self.dirs, &t.install.id, "fix")?;
         let mut updated = m.clone();
         for f in updated.files.iter_mut() {
@@ -1450,7 +1457,7 @@ impl Engine {
             if p.exists() {
                 continue;
             }
-            // A copy aVIary set aside by mistake as someone else's file (an earlier clash over a
+            // A copy GTA VIsta set aside by mistake as someone else's file (an earlier clash over a
             // shared name such as `ViceHook.dll`): it is this mod's own, so it goes back.
             let found = state.backups.iter().position(|b| {
                 b.sha256 == f.sha256
@@ -1656,7 +1663,7 @@ impl Engine {
         Ok(report)
     }
 
-    /// One of a mod's programs, ready to start: only a file aVIary placed for that mod, while the
+    /// One of a mod's programs, ready to start: only a file GTA VIsta placed for that mod, while the
     /// mod is on, and only if it is still the exact file that was placed.
     pub fn program(&self, t: Target, key: &str, index: usize) -> Result<RunProgram> {
         let roots = self.check_roots(t)?;
@@ -1680,14 +1687,14 @@ impl Engine {
         let path = p.path.resolve(&roots);
         if !crate::archive::is_program(&path.to_string_lossy()) || sha256_file(&path)? != f.sha256 {
             return Err(Error::Invalid(format!(
-                "{} changed since aVIary placed it; repair or reinstall {} first",
+                "{} changed since GTA VIsta placed it; repair or reinstall {} first",
                 p.path, m.name
             )));
         }
         Ok(RunProgram { path, args: vec![] })
     }
 
-    /// The installer of a mod that its own installer puts in place, from aVIary's checked library
+    /// The installer of a mod that its own installer puts in place, from GTA VIsta's checked library
     /// copy: to install (`uninstall` false, the version in the catalog) or to take it out.
     pub fn installer(
         &self,
@@ -1716,7 +1723,7 @@ impl Engine {
             .unwrap_or_default();
         if !archive_is_program(&rec.file) || want.is_empty() || sha256_file(&path)? != want {
             return Err(Error::Invalid(format!(
-                "the installer of {} is not the file aVIary checked",
+                "the installer of {} is not the file GTA VIsta checked",
                 m.name
             )));
         }
@@ -2005,7 +2012,7 @@ fn restore_backups(
     Ok(())
 }
 
-/// Removes folders aVIary created that are now empty, deepest first.
+/// Removes folders GTA VIsta created that are now empty, deepest first.
 fn remove_empty_dirs(tx: &mut Tx, state: &mut InstallState, roots: &Roots) -> Result<()> {
     let mut dirs = state.created_dirs.clone();
     dirs.sort_by_key(|d| {

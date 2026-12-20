@@ -8,7 +8,7 @@ use std::path::Path;
 use crate::error::{Error, IoContext, Result};
 use crate::paths::check_relative;
 
-/// Largest archive aVIary accepts (compressed).
+/// Largest archive GTA VIsta accepts (compressed).
 pub const MAX_ARCHIVE_BYTES: u64 = 300 * 1024 * 1024;
 /// Largest total size after extraction.
 pub const MAX_EXTRACTED_BYTES: u64 = 1024 * 1024 * 1024;
@@ -36,7 +36,7 @@ pub fn is_game_file(path: &str) -> bool {
         || name == "microsoftgame.config"
 }
 
-/// Files aVIary never places into a game folder: programs and scripts.
+/// Files GTA VIsta never places into a game folder: programs and scripts.
 pub fn is_executable(path: &str) -> bool {
     let lower = path.to_ascii_lowercase();
     [
@@ -47,7 +47,7 @@ pub fn is_executable(path: &str) -> bool {
     .any(|ext| lower.ends_with(ext))
 }
 
-/// Programs a curator may let aVIary place (`program` rules) and start: `.exe` only, never scripts.
+/// Programs a curator may let GTA VIsta place (`program` rules) and start: `.exe` only, never scripts.
 pub fn is_program(path: &str) -> bool {
     path.to_ascii_lowercase().ends_with(".exe")
 }

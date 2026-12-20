@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="377" height="86" viewBox="0 0 377 86"><rect width="377" height="86" rx="20" fill="#0a1123"/><g transform="translate(8 8) scale(.2734375)"><defs>
+ <linearGradient id="sun" x2="0" y2="1"><stop stop-color="#ffca78"/><stop offset=".5" stop-color="#ff7866"/><stop offset="1" stop-color="#eb5598"/></linearGradient>
+ <linearGradient id="bay" x2=".7" y2="1"><stop stop-color="#90ffe3"/><stop offset="1" stop-color="#1acea9"/></linearGradient>
+ <linearGradient id="night" x2=".75" y2="1"><stop stop-color="#182a46"/><stop offset="1" stop-color="#0a1123"/></linearGradient>
+</defs>
+<rect width="256" height="256" rx="56" fill="url(#night)"/>
+<path d="M77 88a54 54 0 0 1 105-7l-3 7zm5 9h92l-6 12H88zm11 21h70l-5 10H98zm11 19h48l-6 10h-36z" fill="url(#sun)"/>
+<path d="M22 79h35l69 117 67-117h38l-89 147h-33z" fill="url(#bay)"/>
+<path d="M109 226h33l89-147h-38z" fill="#16cfbe"/></g><text x="92" y="63" fill="#f2f6fc" font-family="Segoe UI" font-weight="800" font-size="59" letter-spacing="-2">GTA <tspan fill="#20d9c2">VI</tspan>sta</text></svg>

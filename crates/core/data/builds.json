@@ -14,11 +14,16 @@
         "{localappdata}/larp/mods"
       ],
       "processes": [
-        "larp.exe"
+        "larp.exe",
+        "larp-znver5.exe"
       ],
       "detect": {
         "files_near_exe": [],
         "repo": "larpcity/larp"
+      },
+      "play": {
+        "kind": "file",
+        "path": "{root}/larp-launcher.exe"
       },
       "no_mods_env": "LARP_NO_MODS"
     },

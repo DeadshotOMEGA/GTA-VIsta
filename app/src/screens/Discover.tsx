@@ -1,27 +1,34 @@
 import { useDeferredValue, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { useQueryClient } from '@tanstack/react-query'
-import { ArrowRight, CheckCircle2, Download, RefreshCw } from 'lucide-react'
-import { api, latestVersion, toUiError, tr, type CatalogMod, type Installed } from '../api'
+import { ArrowRight, CheckCircle2, CircleAlert, CloudOff, Download, Gamepad2, Plus, RefreshCw, Rss, ShieldCheck } from 'lucide-react'
+import { latestVersion, toUiError, tr, type CatalogMod, type Installed } from '../api'
 import { EmptyIcon, Loading, ModArt } from '../components/Visuals'
 import { ErrorBox } from '../components/ErrorBox'
-import { buildName, keys, modFit, modStatus, popularity, unavailable, useCatalog, useInstalled } from '../hooks/data'
+import { buildName, modFit, modStatus, popularity, unavailable, useBoot, useCatalog, useInstalled } from '../hooks/data'
 import { PopularityLine } from '../components/Popularity'
+import { catalogStatus, canManageGame } from '../availability'
 import { useFlow } from '../flow/context'
 
 const CATEGORIES = ['all', 'gameplay', 'characters', 'vehicles', 'music', 'camera', 'coop', 'menus', 'tools'] as const
 type Sort = 'popular' | 'new' | 'updated'
 
 
-export function Discover({ query, onOpen }: { query: string; onOpen: (key: string) => void }) {
+interface DiscoverProps {
+  query: string
+  onOpen: (key: string) => void
+  onAddGame: () => void
+  onAddSource: () => void
+  onClear: () => void
+}
+
+export function Discover({ query, onOpen, onAddGame, onAddSource, onClear }: DiscoverProps) {
   const { t, i18n } = useTranslation()
   const catalog = useCatalog()
   const installed = useInstalled()
-  const qc = useQueryClient()
+  const active = useBoot().data?.active
   const flow = useFlow()
   const [cat, setCat] = useState<(typeof CATEGORIES)[number]>('all')
   const [sort, setSort] = useState<Sort>('popular')
-  const [refreshing, setRefreshing] = useState(false)
   const [showAll, setShowAll] = useState(false)
   const q = useDeferredValue(query.trim().toLowerCase())
   const lang = i18n.language
@@ -53,10 +60,12 @@ export function Discover({ query, onOpen }: { query: string; onOpen: (key: strin
     return { mods: sorted, hidden }
   }, [catalog.data, q, cat, sort, lang, buildId, showAll])
 
-  if (catalog.isPending) return <Loading label={t('common.loading')} />
-  if (catalog.isError) return <ErrorBox error={toUiError(catalog.error)} action={() => void catalog.refetch()} />
-
-  const retry = () => void api.catalog(true).then((c) => qc.setQueryData(keys.catalog, c))
+  const retry = () => void catalog.refetch()
+  const canManage = canManageGame(installed)
+  const empty = !catalog.data?.mods.length
+  const status = catalog.isPending ? 'loading' : !catalog.data ? 'unavailable' : catalogStatus(catalog.data)
+  const noSource = status === 'unavailable'
+  const StatusIcon = status === 'cached' ? CloudOff : status === 'verified' ? ShieldCheck : CircleAlert
   const build = buildName(catalog.data, buildId)
   // Featured: the most downloaded checked mod (not a helper) the player does not have yet.
   const featured =
@@ -66,16 +75,24 @@ export function Discover({ query, onOpen }: { query: string; onOpen: (key: strin
       : undefined
 
   return (
-    <div className="page">
-      {catalog.data.offline && (
-        <div className="banner warn" role="status">
-          <span>{t('discover.offline')}</span>
-          <button type="button" className="btn-secondary small" onClick={retry}>
-            {t('common.tryAgain')}
+    <div className="page discover-page">
+      <header className="page-head">
+        <h1>{t('nav.discover')}</h1>
+        <div className="row">
+          {status !== 'loading' && (
+            <span className={`catalog-state ${status}`} role="status">
+              <StatusIcon size={16} />
+              {t(`discover.${status}`)}
+            </span>
+          )}
+          <button type="button" className="btn-icon refresh" title={t('discover.refreshHelp')}
+            aria-label={t('discover.refresh')} disabled={catalog.isFetching} onClick={retry}>
+            <RefreshCw size={16} className={catalog.isFetching ? 'spin' : undefined} />
           </button>
         </div>
-      )}
-      {catalog.data.problems.length > 0 && !catalog.data.offline && (
+      </header>
+      {catalog.isError && <ErrorBox error={toUiError(catalog.error)} action={retry} compact />}
+      {catalog.data && catalog.data.problems.length > 0 && (
         <details className="banner warn">
           <summary>{t('errors.sources')}</summary>
           <ul>
@@ -88,6 +105,33 @@ export function Discover({ query, onOpen }: { query: string; onOpen: (key: strin
         </details>
       )}
 
+      {empty && (
+        <section className="welcome">
+          <div className="welcome-copy">
+            <span className="eyebrow">{t('discover.welcome')}</span>
+            <h2>GTA <em>VI</em>sta</h2>
+            <p>{t(active ? 'discover.ready' : 'discover.start')}</p>
+            <div className="row">
+              {!active && (
+                <button type="button" className="btn-primary" onClick={onAddGame}>
+                  <Gamepad2 size={19} />{t('settings.addGame')}
+                </button>
+              )}
+              <button type="button" className={active ? 'btn-primary' : 'btn-secondary'} onClick={onAddSource}>
+                <Plus size={18} />{t('settings.addSource')}
+              </button>
+            </div>
+          </div>
+        </section>
+      )}
+      {!empty && !active && (
+        <div className="banner info">
+          {t('discover.noGame')}
+          <button type="button" className="btn-secondary small" onClick={onAddGame}>
+            <Gamepad2 size={16} />{t('settings.addGame')}
+          </button>
+        </div>
+      )}
       {featured && (
         <section className="hero" aria-label={t('discover.featured')}>
           <div className="hero-art">
@@ -99,7 +143,7 @@ export function Discover({ query, onOpen }: { query: string; onOpen: (key: strin
             <p>{tr(featured.entry.summary, lang)}</p>
             <TrustBadges mod={featured} buildId={buildId} build={build} />
             <div className="row">
-              {modStatus(featured, installed.data) === 'none' && (
+              {canManage && modStatus(featured, installed.data) === 'none' && (
                 <button type="button" className="btn-primary big" onClick={() => flow.install(featured)}>
                   <Download size={18} />
                   {t('discover.install')}
@@ -114,59 +158,66 @@ export function Discover({ query, onOpen }: { query: string; onOpen: (key: strin
         </section>
       )}
 
-      <div className="page-head">
-        <h1>{q ? `“${query.trim()}”` : t('discover.allMods')}</h1>
-        <button
-          type="button"
-          className="btn-secondary refresh"
-          disabled={refreshing}
-          onClick={() => {
-            setRefreshing(true)
-            void api
-              .catalog(true)
-              .then((c) => qc.setQueryData(keys.catalog, c))
-              .finally(() => setRefreshing(false))
-          }}
-          title={t('discover.refreshHelp')}
-        >
-          <RefreshCw size={15} className={refreshing ? 'spin' : undefined} />
-          {t('discover.refresh')}
-        </button>
-        <select value={sort} onChange={(e) => setSort(e.target.value as Sort)} aria-label="sort" className="select">
-          <option value="popular">{t('discover.sortPopular')}</option>
-          <option value="new">{t('discover.sortNew')}</option>
-          <option value="updated">{t('discover.sortUpdated')}</option>
-        </select>
-      </div>
-      <div className="toolbar">
-        <div className="chips" role="radiogroup" aria-label="categories">
-          {CATEGORIES.map((c) => (
-            <button key={c} type="button" role="radio" aria-checked={cat === c} className={cat === c ? 'chip on' : 'chip'} onClick={() => setCat(c)}>
-              {t(`categories.${c}`)}
-            </button>
-          ))}
-        </div>
-      </div>
-      {mods.length === 0 ? (
-        <div className="empty">
-          <EmptyIcon />
-          <p>{t('discover.empty')}</p>
-        </div>
+      {empty ? (
+        <section className="catalog-empty">
+          <div className="catalog-title">
+            <h2>{t('discover.catalog')}</h2>
+          </div>
+          {catalog.isPending ? <Loading label={t('common.loading')} /> : (
+            <div className="empty">
+              {noSource ? <CloudOff size={34} /> : <EmptyIcon />}
+              <h3>{t(noSource ? 'discover.unavailable' : 'discover.noMods')}</h3>
+              <p>{t(noSource ? 'discover.retryHelp' : q ? 'discover.noSearch' : 'discover.noModsHelp')}</p>
+              {noSource && <button type="button" className="btn-secondary small" onClick={retry}>{t('common.tryAgain')}</button>}
+              {q && <button type="button" className="btn-link" onClick={onClear}>{t('discover.clear')}</button>}
+            </div>
+          )}
+        </section>
       ) : (
-        <ul className="grid">
-          {mods.map((m) => (
-            <li key={m.key}>
-              <ModCard mod={m} installed={installed.data} build={build} onOpen={() => onOpen(m.key)} />
-            </li>
-          ))}
-        </ul>
-      )}
-      {(hidden > 0 || showAll) && (
-        <div className="show-all">
-          <button type="button" className="btn-ghost" onClick={() => setShowAll((s) => !s)}>
-            {showAll ? t('discover.hideUnavailable', { build }) : t('discover.showUnavailable', { count: hidden, build })}
-          </button>
-        </div>
+        <>
+          <div className="catalog-title">
+            <h2>{q ? `“${query.trim()}”` : t('discover.allMods')}</h2>
+            <button type="button" className="btn-secondary small" onClick={onAddSource}>
+              <Rss size={16} />{t('settings.addSource')}
+            </button>
+            <select value={sort} onChange={(e) => setSort(e.target.value as Sort)} aria-label={t('discover.sort')} className="select">
+              <option value="popular">{t('discover.sortPopular')}</option>
+              <option value="new">{t('discover.sortNew')}</option>
+              <option value="updated">{t('discover.sortUpdated')}</option>
+            </select>
+          </div>
+          <div className="toolbar">
+            <div className="chips" role="radiogroup" aria-label={t('discover.categories')}>
+              {CATEGORIES.map((c) => (
+                <button key={c} type="button" role="radio" aria-checked={cat === c} className={cat === c ? 'chip on' : 'chip'} onClick={() => setCat(c)}>
+                  {t(`categories.${c}`)}
+                </button>
+              ))}
+            </div>
+          </div>
+          {mods.length === 0 ? (
+            <div className="empty">
+              <EmptyIcon />
+              <p>{t('discover.empty')}</p>
+              <button type="button" className="btn-secondary" onClick={() => { onClear(); setCat('all') }}>{t('discover.clear')}</button>
+            </div>
+          ) : (
+            <ul className="grid">
+              {mods.map((m) => (
+                <li key={m.key}>
+                  <ModCard mod={m} installed={canManage ? installed.data : null} build={build} onOpen={() => onOpen(m.key)} />
+                </li>
+              ))}
+            </ul>
+          )}
+          {(hidden > 0 || showAll) && (
+            <div className="show-all">
+              <button type="button" className="btn-ghost" onClick={() => setShowAll((s) => !s)}>
+                {showAll ? t('discover.hideUnavailable', { build }) : t('discover.showUnavailable', { count: hidden, build })}
+              </button>
+            </div>
+          )}
+        </>
       )}
     </div>
   )
@@ -183,10 +234,12 @@ export function TrustBadges({ mod, buildId, build }: { mod: CatalogMod; buildId?
           {t('fit.likely', { via: f.via })}
         </span>
       )}
-      {f.fit === 'untested' && <span className="badge untested">{t('fit.untested', { build })}</span>}
+      {build && f.fit === 'untested' && <span className="badge untested">{t('fit.untested', { build })}</span>}
       {f.fit === 'made_for' && <span className="badge untested">{t('fit.madeFor', { builds: f.builds.join(', ') })}</span>}
       {f.fit === 'broken' && <span className="badge unverified">{t('fit.broken', { build })}</span>}
       {f.fit === 'impossible' && <span className="badge unverified">{t('fit.impossible', { build })}</span>}
+      {mod.trust === 'signed' && <span className="badge accent">{t('discover.signed')}</span>}
+      {mod.trust === 'checked' && <span className="badge accent">{t('discover.checked')}</span>}
       {mod.trust === 'unverified' && <span className="badge unverified">{t('discover.unverified')}</span>}
       {mod.entry.kind === 'framework' && <span className="badge plain">{t('discover.helper')}</span>}
     </div>
@@ -216,7 +269,8 @@ function ModCard({ mod, installed, build, onOpen }: { mod: CatalogMod; installed
       </div>
       <div className="card-foot">
         <PopularityLine entry={mod.entry} />
-        {status === 'none' && !off && (
+        {!installed && <button type="button" className="btn-secondary small" onClick={onOpen}>{t('discover.view')}</button>}
+        {installed && status === 'none' && !off && (
           <button type="button" className="btn-primary" onClick={() => flow.install(mod)}>
             {t('discover.install')}
           </button>

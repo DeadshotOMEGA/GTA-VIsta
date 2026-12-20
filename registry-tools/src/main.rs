@@ -1,4 +1,4 @@
-//! Tools for the aVIary registry, used by curators and by the registry's CI:
+//! Tools for the GTA VIsta registry, used by curators and by the registry's CI:
 //! `validate`, `build-index`, `sign`, `verify`, `keygen`, `draft`, `scout` and `watch`.
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -19,7 +19,7 @@ use clap::{Parser, Subcommand};
 use serde::{Deserialize, Serialize};
 
 #[derive(Parser)]
-#[command(name = "registry-tools", version = aviary_core::VERSION, about = "aVIary registry tools")]
+#[command(name = "registry-tools", version = aviary_core::VERSION, about = "GTA VIsta registry tools")]
 struct Cli {
     #[command(subcommand)]
     cmd: Cmd,
@@ -77,7 +77,7 @@ enum Cmd {
         #[arg(long)]
         stats: bool,
     },
-    /// Sign dist/index.json. The secret key comes from AVIARY_SIGNING_KEY or --key-file.
+    /// Sign dist/index.json. The secret key comes from GTAVISTA_SIGNING_KEY or --key-file.
     Sign {
         #[arg(default_value = "dist/index.json")]
         index: PathBuf,
@@ -180,8 +180,8 @@ fn run(cli: Cli) -> Res<()> {
         Cmd::Sign { index, key_file } => {
             let key = match key_file {
                 Some(f) => fs::read_to_string(f).map_err(err)?,
-                None => std::env::var("AVIARY_SIGNING_KEY")
-                    .map_err(|_| "set AVIARY_SIGNING_KEY or pass --key-file".to_string())?,
+                None => std::env::var("GTAVISTA_SIGNING_KEY")
+                    .map_err(|_| "set GTAVISTA_SIGNING_KEY or pass --key-file".to_string())?,
             };
             let bytes = fs::read(&index).map_err(err)?;
             let sig = crypto::sign(key.trim(), &bytes).map_err(err)?;
@@ -594,7 +594,7 @@ fn takes_prereleases(base: &ModVersion, releases: &[GhRelease]) -> bool {
 fn versions_cmd(dir: &Path, only: Option<&str>, max: usize) -> Res<()> {
     let reg = load_registry(dir)?;
     let http = Net::new().map_err(err)?;
-    let tmp = std::env::temp_dir().join(format!("aviary-versions-{}", std::process::id()));
+    let tmp = std::env::temp_dir().join(format!("gtavista-versions-{}", std::process::id()));
     fs::create_dir_all(&tmp).map_err(err)?;
     let strip = |t: &str| t.trim_start_matches(['v', 'V']).to_string();
     let no_digits = |s: &str| {
@@ -882,7 +882,7 @@ fn validate_cmd(dir: &Path, download: bool, only: &[PathBuf], community: bool) -
     let known: Vec<String> = reg.builds.builds.iter().map(|b| b.id.clone()).collect();
     let mut ids = BTreeSet::new();
     let http = Net::new().map_err(err)?;
-    let tmp = std::env::temp_dir().join(format!("aviary-validate-{}", std::process::id()));
+    let tmp = std::env::temp_dir().join(format!("gtavista-validate-{}", std::process::id()));
     for (path, m) in &reg.mods {
         let selected = only.is_empty()
             || only
@@ -1066,7 +1066,7 @@ fn draft(
     let home = parse_repo(repo)?;
     let (owner, name) = (home.owner.clone(), home.name.clone());
     let http = Net::new().map_err(err)?;
-    let tmp = std::env::temp_dir().join(format!("aviary-draft-{}.zip", std::process::id()));
+    let tmp = std::env::temp_dir().join(format!("gtavista-draft-{}.zip", std::process::id()));
     let (zip_path, asset_url, version, released, notes, description, license) = match zip {
         Some(z) => (
             z.to_path_buf(),

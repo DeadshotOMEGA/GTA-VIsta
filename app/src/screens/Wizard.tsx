@@ -11,16 +11,16 @@ import { useFolderDrop } from '../hooks/drop'
 import wordmark from '../assets/brand/wordmark.png'
 import { ChevronRight, FolderSearch, Gamepad2, ScanSearch } from 'lucide-react'
 
-type Stage = 'welcome' | 'americas' | 'choose' | 'pick' | 'done'
+type Stage = 'americas' | 'choose' | 'pick' | 'done'
 
 /**
  * First run: if Americas Launcher's settings exist, offer to use them; otherwise (or when the user says
  * no) the user picks the game folder, with a PC search as an extra.
  */
-export function Wizard({ boot, onDone, addOnly = false }: { boot: Boot; onDone: () => void; addOnly?: boolean }) {
+export function Wizard({ boot, onDone }: { boot: Boot; onDone: () => void }) {
   const { t } = useTranslation()
   const qc = useQueryClient()
-  const [stage, setStage] = useState<Stage>(addOnly ? 'choose' : 'welcome')
+  const [stage, setStage] = useState<Stage>('choose')
   const [al, setAl] = useState<AlImport | null>(null)
   const [found, setFound] = useState<Detected[] | null>(null)
   const [busy, setBusy] = useState<'scan' | 'folder' | 'import' | null>(null)
@@ -30,16 +30,14 @@ export function Wizard({ boot, onDone, addOnly = false }: { boot: Boot; onDone: 
   const setBoot = (b: Boot) => qc.setQueryData(keys.boot, b)
 
   useEffect(() => {
-    if (addOnly) return
+    if (!boot.americas_found) return
     void api.americasPreview().then(setAl).catch(() => setAl(null))
-  }, [addOnly])
+  }, [boot.americas_found])
 
   useEffect(() => {
     const un = listen<string>('scan-progress', (e) => setScanPath(e.payload))
     return () => void un.then((f) => f())
   }, [])
-
-  const start = () => setStage(al && al.candidates.length > 0 && boot.americas_choice !== 'declined' ? 'americas' : 'choose')
 
   const importAl = async () => {
     setBusy('import')
@@ -52,11 +50,6 @@ export function Wizard({ boot, onDone, addOnly = false }: { boot: Boot; onDone: 
     } finally {
       setBusy(null)
     }
-  }
-
-  const declineAl = async () => {
-    setBoot(await api.setPrefs({ americas_declined: true }))
-    setStage('choose')
   }
 
   const choose = async (d: Detected) => {
@@ -100,7 +93,12 @@ export function Wizard({ boot, onDone, addOnly = false }: { boot: Boot; onDone: 
   }
 
   const finish = async () => {
-    if (!addOnly) setBoot(await api.setPrefs({ first_run_done: true }))
+    try {
+      setBoot(await api.setPrefs({ first_run_done: true }))
+    } catch (e) {
+      setError(toUiError(e))
+      return
+    }
     void qc.invalidateQueries({ queryKey: keys.catalog })
     void qc.invalidateQueries({ queryKey: keys.installed })
     onDone()
@@ -109,27 +107,8 @@ export function Wizard({ boot, onDone, addOnly = false }: { boot: Boot; onDone: 
   return (
     <main className="wizard">
       <div className="ambient" aria-hidden="true" />
-      {!addOnly && (
-        <img src={wordmark} alt="aVIary" className="wizard-brand" />
-      )}
-      {!addOnly && (
-        <div className="steps" aria-hidden="true">
-          {['welcome', 'setup', 'done'].map((s, i) => (
-            <span key={s} className={i <= (stage === 'welcome' ? 0 : stage === 'done' ? 2 : 1) ? 'on' : ''} />
-          ))}
-        </div>
-      )}
+      <img src={wordmark} alt="GTA VIsta" className="wizard-brand" />
       <section className="wizard-card" aria-live="polite">
-        {stage === 'welcome' && (
-          <>
-            <h1>{t('wizard.welcomeTitle')}</h1>
-            <p className="lead">{t('wizard.welcomeText')}</p>
-            <button type="button" className="btn-primary big" onClick={start} autoFocus>
-              {t('wizard.start')}
-            </button>
-          </>
-        )}
-
         {stage === 'americas' && al && (
           <>
             <h1>{t('wizard.alTitle')}</h1>
@@ -149,7 +128,7 @@ export function Wizard({ boot, onDone, addOnly = false }: { boot: Boot; onDone: 
             </ul>
             {error && <ErrorBox error={error} compact />}
             <div className="row">
-              <button type="button" className="btn-secondary" onClick={() => void declineAl()} disabled={!!busy}>
+              <button type="button" className="btn-secondary" onClick={() => { setError(null); setStage('choose') }} disabled={!!busy}>
                 {t('wizard.alNo')}
               </button>
               <button type="button" className="btn-primary" onClick={() => void importAl()} disabled={!!busy} autoFocus>
@@ -163,6 +142,7 @@ export function Wizard({ boot, onDone, addOnly = false }: { boot: Boot; onDone: 
           <>
             <h1>{t('wizard.chooseTitle')}</h1>
             <p>{t('wizard.chooseText')}</p>
+            <p className="muted small">{t('wizard.separateGame')}</p>
             {busy === 'scan' ? (
               <>
                 <Loading label={t('wizard.searching')} />
@@ -184,11 +164,14 @@ export function Wizard({ boot, onDone, addOnly = false }: { boot: Boot; onDone: 
               </div>
             )}
             {error && <ErrorBox error={error} compact />}
-            {addOnly && (
-              <button type="button" className="btn-link" onClick={onDone}>
-                {t('common.cancel')}
-              </button>
-            )}
+            <div className="row">
+              {al && al.candidates.length > 0 && (
+                <button type="button" className="btn-secondary" disabled={!!busy} onClick={() => { setError(null); setStage('americas') }}>
+                  <Gamepad2 size={18} />{t('wizard.fromLauncher')}
+                </button>
+              )}
+              <button type="button" className="btn-link" disabled={!!busy} onClick={onDone}>{t('common.cancel')}</button>
+            </div>
           </>
         )}
 
@@ -223,6 +206,7 @@ export function Wizard({ boot, onDone, addOnly = false }: { boot: Boot; onDone: 
         {stage === 'done' && (
           <>
             <SuccessIcon />
+            {error && <ErrorBox error={error} compact />}
             <h1>{t('wizard.doneTitle')}</h1>
             <p className="lead">{t('wizard.doneText')}</p>
             <button type="button" className="btn-primary big" onClick={() => void finish()} autoFocus>
@@ -231,7 +215,7 @@ export function Wizard({ boot, onDone, addOnly = false }: { boot: Boot; onDone: 
           </>
         )}
       </section>
-      {!addOnly && <p className="disclaimer">{t('settings.disclaimer')}</p>}
+      <p className="disclaimer">{t('settings.disclaimer')}</p>
     </main>
   )
 }

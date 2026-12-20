@@ -1,14 +1,16 @@
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link2, ArrowLeft, BookOpen, Download, ExternalLink, History, Play, Puzzle, ShieldAlert, ShieldCheck, Trash2 } from 'lucide-react'
-import { api, compareVersions, latestVersion, tr } from '../api'
+import { api, compareVersions, latestVersion, toUiError, tr } from '../api'
 import { buildName, modFit, modStatus, useCatalog, useInstalled, useRefresh } from '../hooks/data'
+import { canManageGame } from '../availability'
 import { useFlow } from '../flow/context'
 import { modLink } from '../links'
 import { TrustBadges } from './Discover'
 import { Toggle } from '../components/Toggle'
-import { ModArt } from '../components/Visuals'
+import { Loading, ModArt } from '../components/Visuals'
 import { PopularityFacts } from '../components/Popularity'
+import { ErrorBox } from '../components/ErrorBox'
 import { Extras } from '../components/Extras'
 
 /** Release notes from GitHub are markdown; show them as clean text (never as HTML). */
@@ -39,7 +41,7 @@ function date(iso: string | undefined, lang: string): string {
   return Number.isNaN(d.getTime()) ? iso : d.toLocaleDateString(lang, { year: 'numeric', month: 'short', day: 'numeric' })
 }
 
-export function ModPage({ modKey, onBack }: { modKey: string; onBack: () => void }) {
+export function ModPage({ modKey, onBack, onAddGame }: { modKey: string; onBack: () => void; onAddGame: () => void }) {
   const { t, i18n } = useTranslation()
   const lang = i18n.language
   const catalog = useCatalog()
@@ -56,7 +58,15 @@ export function ModPage({ modKey, onBack }: { modKey: string; onBack: () => void
       {t('common.back')}
     </button>
   )
-  if (!mod) return <div className="page">{back}</div>
+  if (catalog.isPending) return <Loading label={t('common.loading')} />
+  if (!mod) return (
+    <div className="page missing-mod">
+      {back}
+      {catalog.isError
+        ? <ErrorBox error={toUiError(catalog.error)} action={() => void catalog.refetch()} />
+        : <p>{t('links.notFound')}</p>}
+    </div>
+  )
 
   const e = mod.entry
   const v = latestVersion(e)
@@ -64,12 +74,13 @@ export function ModPage({ modKey, onBack }: { modKey: string; onBack: () => void
   const choices = e.versions.filter((x) => x.available !== false).sort((a, b) => compareVersions(b.version, a.version))
   const chosen = picked ?? choices[0]?.version ?? ''
   const shown = choices.find((c) => c.version === chosen) ?? v
-  const im = installed.data?.state.mods[mod.key]
+  const canManage = canManageGame(installed)
+  const im = canManage ? installed.data?.state.mods[mod.key] : undefined
   const build = buildName(catalog.data, installed.data?.build_id)
   const fit = modFit(mod, installed.data?.build_id)
   const blocked = fit.fit === 'broken' ? t('mod.notForBuild', { build }) : fit.fit === 'impossible' ? t('fit.impossibleHelp', { build }) : null
   const needs = e.requires.map((r) => catalog.data?.mods.find((m) => m.entry.id === r.id)?.entry.name ?? r.id)
-  const checked = mod.trust === 'checked' && v?.reviewed
+  const checked = mod.trust === 'checked' && shown?.reviewed
 
   return (
     <div className="page mod-page">
@@ -86,10 +97,10 @@ export function ModPage({ modKey, onBack }: { modKey: string; onBack: () => void
         <TrustBadges mod={mod} buildId={installed.data?.build_id} build={build} />
         {fit.fit === 'likely' && <p className="fit-note">{t('fit.likelyHelp', { via: fit.via, build })}</p>}
         {fit.fit === 'made_for' && <p className="fit-note">{t('fit.madeForHelp', { builds: fit.builds.join(', '), build })}</p>}
-        {fit.fit === 'untested' && <p className="fit-note">{t('fit.untestedHelp', { build })}</p>}
-        {v?.installer && !im && <p className="fit-note">{t('mod.installerNote')}</p>}
-        {(v?.launch?.length ?? 0) > 0 && !im && (
-          <p className="fit-note">{t('mod.programNote', { programs: v!.launch!.map((l) => tr(l.label, lang)).join(', ') })}</p>
+        {build && fit.fit === 'untested' && <p className="fit-note">{t('fit.untestedHelp', { build })}</p>}
+        {shown?.installer && !im && <p className="fit-note">{t('mod.installerNote')}</p>}
+        {(shown?.launch?.length ?? 0) > 0 && !im && (
+          <p className="fit-note">{t('mod.programNote', { programs: shown!.launch!.map((l) => tr(l.label, lang)).join(', ') })}</p>
         )}
         {im && installed.data?.state.pinned?.includes(mod.key) && v && compareVersions(v.version, im.version) > 0 && (
           <p className="fit-note">
@@ -123,7 +134,9 @@ export function ModPage({ modKey, onBack }: { modKey: string; onBack: () => void
               </select>
             </label>
           )}
-          {choices.length > 1 && !blocked && picked && picked !== choices[0].version ? (
+          {!canManage ? (
+            <button type="button" className="btn-primary" onClick={onAddGame}>{t('settings.addGame')}</button>
+          ) : choices.length > 1 && !blocked && picked && picked !== choices[0].version ? (
             im?.version === picked ? null : (
               <button
                 type="button"
@@ -241,7 +254,7 @@ export function ModPage({ modKey, onBack }: { modKey: string; onBack: () => void
           {checked ? (
             <div className="trust-state ok">
               <ShieldCheck size={20} />
-              <p>{t('mod.checkedBy', { date: date(v.reviewed!.on, lang), by: v.reviewed!.by })}</p>
+              <p>{t('mod.checkedBy', { date: date(checked.on, lang), by: checked.by })}</p>
             </div>
           ) : mod.trust === 'checked' ? (
             <div className="trust-state ok">

@@ -1,35 +1,53 @@
-# aVIary
+# GTA VIsta
 
-A friendly mod manager for Windows: browse mods, install them with one click, switch them on and off, update and remove them cleanly. No folders, no READMEs, no DLLs to understand.
+GTA VIsta is an independent Windows mod manager based on [aVIary](https://github.com/CrumbleCode/aVIary). The first preview runs on Windows x64. Its installer is for local testing and automatic application updates are disabled.
 
-aVIary reads a curated, signed list of mods ([aVIary-registry](https://github.com/crumblecode/aVIary-registry)). Mods stay hosted by their own authors on GitHub; every download is pinned by SHA-256. aVIary never contains or downloads game files, builds or runners, and never runs the scripts that come with a mod. A mod's own program (such as a co-op launcher) starts only when you press its button, and a mod's own installer only when you install or remove that mod; both only if they are still the exact file that was checked.
+![GTA VIsta Discover in the dark theme](docs/discover.png)
 
-## Stack
+## Getting started
 
-- [Tauri 2](https://tauri.app) desktop shell (Rust backend, WebView2)
-- React + TypeScript + Vite frontend
-- Rust workspace: `crates/core` (engine), `crates/cli` (`aviary-cli`), `registry-tools`
+Discover opens without a game. The [official registry](https://github.com/DeadshotOMEGA/GTA-VIsta-registry) starts with seven build definitions and zero listed mods. Add an optional registry or GitHub repository from **Add Source** to browse additional content. Check the author and source before installing externally supplied mods.
 
-## Layout
+Use **Add Game** to choose a supported build. If you use aVIary too, keep the game and mods directories separate. GTA VIsta reads the default aVIary configuration to detect conflicts. It cannot discover custom portable profiles. No settings or mod ownership are migrated. GTA VIsta keeps its own state in `%LOCALAPPDATA%\GTAVista`.
 
+- **My Mods** manages installed versions, dependencies, toggles, rollback, manual files and removal.
+- **Mod Lists** saves and shares sets of enabled mods. A `GTAVISTA-LIST:` code or `gtavista://list/` link opens a preview. Legacy aVIary imports are rejected because the catalogs have independent IDs.
+- **Settings** manages builds, sources, language, theme and storage. Americas Launcher integration reads its settings only.
+
+GTA VIsta verifies the official index against its embedded Ed25519 public key before caching it and checks downloaded mod files against their expected SHA-256 hashes. A catalog signature identifies its publisher. Check the source and compatibility of mods before installing them.
+
+## Build on Windows
+
+Use stable Rust with the x64 MSVC target, Visual Studio C++ build tools, WebView2 and Node.js LTS with npm. Run these commands in PowerShell from the repository root.
+
+```powershell
+Set-Location app
+npm.cmd ci
+npm.cmd run lint
+npm.cmd test
+npm.cmd run build
+Set-Location ..
+cargo fmt --all --check
+cargo clippy --workspace --all-targets --locked -- -D warnings
+cargo test --workspace --locked
 ```
-crates/core/      engine: registry, detection, download, verification, deploy, state
-crates/cli/       aviary-cli: every core function on the command line
-app/              Tauri 2 app (src-tauri = thin layer over core, src = React UI)
-registry-tools/   validator, index builder, signer (used by the registry CI)
-fixtures/         fake build folders and test mod zips (no real game files)
+
+For a disposable development session, create a new directory of fake builds and a signed sample catalog. The generator refuses existing directories. Use the printed variables together in the development shell only.
+
+```powershell
+$demo = Join-Path $env:TEMP ("gtavista-demo-" + [guid]::NewGuid().ToString("N"))
+cargo run --locked -p aviary-core --example demo_world -- $demo
+# Set GTAVISTA_HOME, GTAVISTA_LOCALAPPDATA and GTAVISTA_OFFICIAL_KEY to the printed values.
+Set-Location app
+npm.cmd run tauri -- dev
 ```
 
-## Mod lists and sources
+To build a preview installer, run `npm.cmd run tauri -- build --bundles nsis -- --locked` from `app`. Find the package in `target/release/bundle/nsis`. Release builds always use the embedded verification key. The catalog signing key is separate from application signing and is never needed to build the app.
 
-- **Mod lists**: save which mods are on as a named list (a co-op set, a god-mode playthrough) and switch your whole set in one click. Share a list as one line of text (`AVIARY-LIST:…`); importing it installs the mods that are missing.
-- **Versions**: pick an older release of a mod on its page; the newest is the default.
-- **Sources**: besides aVIary's own checked list, players can add someone else's signed list or a GitHub repository under Settings → Sources. Those mods show as not checked by aVIary.
+Run `node scripts/notices.mjs` from the root after dependency changes. Review upstream changes on a separate branch before merging. Preserve local storage, signing, update and protocol settings when integrating upstream fixes.
 
-## Integrations
+## Credits
 
-- **Americas Launcher**: when it is installed, aVIary can read its settings (game folder, runner folders, language) and offer to use them, so you do not have to pick folders again. aVIary only reads them and never changes Americas Launcher's files.
+Based on [CrumbleCode/aVIary v0.1.9](https://github.com/CrumbleCode/aVIary/tree/663fe343a5d482c2594e2d818fec9162c1e16b68), copyright (c) 2026 CrumbleCode, under the [MIT license](LICENSE). See [third-party notices](THIRD-PARTY-NOTICES.txt) for dependencies. Individual mods retain their authors' licenses.
 
-## Disclaimer
-
-Not affiliated with Rockstar Games or Take-Two Interactive. Contains no game files. Use only your own legally obtained copy.
+Independent community project with no affiliation to Rockstar Games or Take-Two Interactive. Contains no game files. Retail GTA VI compatibility has not been verified.

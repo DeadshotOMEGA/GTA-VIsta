@@ -80,7 +80,7 @@ fn entry(
         fit: Default::default(),
         key: id.into(),
         source_id: "official".into(),
-        source_name: "aVIary".into(),
+        source_name: "GTA VIsta".into(),
         trust: Trust::Checked,
         entry: ModEntry {
             schema: 1,
@@ -311,7 +311,7 @@ impl World {
             generated: None,
         };
         let engine = Engine::new(
-            DataDirs::new(root.join("aviary-home")),
+            DataDirs::new(root.join("gtavista-home")),
             Arc::new(Net::new().unwrap()),
             Arc::new(NoGame),
         );
@@ -690,7 +690,7 @@ fn everything_out_again_leaves_the_folder_as_it_was() {
 fn as_before_0_1_7(w: &World) {
     let p = w
         .root
-        .join("aviary-home/state")
+        .join("gtavista-home/state")
         .join(format!("{}.json", w.install.id));
     let mut v: serde_json::Value = serde_json::from_slice(&fs::read(&p).unwrap()).unwrap();
     for m in v["mods"].as_object_mut().unwrap().values_mut() {
@@ -964,7 +964,7 @@ fn vise_installed_by_0_1_8_switches_the_build_s_own_vicehook_off_at_start() {
     // As 0.1.8 left it: the record does not know ViceHook's files, Bogdy's copy is on.
     let p = w
         .root
-        .join("aviary-home/state")
+        .join("gtavista-home/state")
         .join(format!("{}.json", w.install.id));
     let mut v: serde_json::Value = serde_json::from_slice(&fs::read(&p).unwrap()).unwrap();
     v["mods"]["vise"]["provides"][0]

@@ -2,7 +2,7 @@
 //!
 //! Americas Launcher (github.com/isaac-btw/AmericasLauncher) keeps everything in
 //! `%LOCALAPPDATA%\AmericasLauncher\config.json`. Empty folder fields mean its defaults.
-//! aVIary never writes to Americas Launcher's files.
+//! GTA VIsta never writes to Americas Launcher's files.
 
 use std::path::{Path, PathBuf};
 
@@ -10,7 +10,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::paths::local_app_data;
 
-/// The fields aVIary uses. Unknown fields are ignored, so new launcher versions keep working.
+/// The fields GTA VIsta uses. Unknown fields are ignored, so new launcher versions keep working.
 #[derive(Debug, Clone, Default, Deserialize)]
 #[serde(default, rename_all = "PascalCase")]
 pub struct AlConfig {
@@ -32,7 +32,7 @@ pub struct AlConfig {
     pub language: String,
 }
 
-/// A build Americas Launcher set up, ready to become an aVIary install.
+/// A build Americas Launcher set up, ready to become a GTA VIsta install.
 #[derive(Debug, Clone, Serialize, PartialEq, Eq)]
 pub struct AlCandidate {
     pub build_id: String,
@@ -44,7 +44,7 @@ pub struct AlCandidate {
     pub preferred: bool,
 }
 
-/// What aVIary found in Americas Launcher's settings.
+/// What GTA VIsta found in Americas Launcher's settings.
 #[derive(Debug, Clone, Serialize)]
 pub struct AlImport {
     pub config_path: PathBuf,

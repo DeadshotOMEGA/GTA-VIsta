@@ -7,7 +7,6 @@ import { ErrorBox } from '../components/ErrorBox'
 import { Toggle } from '../components/Toggle'
 import { Dialog } from '../components/Dialog'
 import { keys } from '../hooks/data'
-import { useAppUpdate } from '../update/context'
 import { setLanguage, resolveLanguage } from '../i18n'
 
 function bytes(n: number, lang: string): string {
@@ -138,7 +137,6 @@ export function Settings({ boot, onAddGame }: { boot: Boot; onAddGame: () => voi
       </section>
 
       <Sources />
-      <Updates version={boot.version} />
       <Storage lang={i18n.language} />
 
       <section className="panel">
@@ -148,19 +146,19 @@ export function Settings({ boot, onAddGame }: { boot: Boot; onAddGame: () => voi
 
       <section className="panel about">
         <h2>{t('settings.about')}</h2>
-        <img src={wordmark} alt="aVIary" className="about-logo" />
-        <p>aVIary {boot.version}</p>
+        <img src={wordmark} alt="GTA VIsta" className="about-logo" />
+        <p>GTA VIsta {boot.version}</p>
         <p>{t('settings.openSource')}</p>
         <p className="disclaimer">{t('settings.disclaimer')}</p>
-        <button type="button" className="btn-link" onClick={() => void api.openLink('https://github.com/CrumbleCode/aVIary')}>
-          github.com/CrumbleCode/aVIary ↗
+        <button type="button" className="btn-link" onClick={() => void api.openLink('https://github.com/DeadshotOMEGA/GTA-VIsta')}>
+          github.com/DeadshotOMEGA/GTA-VIsta ↗
         </button>
       </section>
     </div>
   )
 }
 
-function Sources() {
+export function Sources({ onAdded }: { onAdded?: () => void }) {
   const { t } = useTranslation()
   const qc = useQueryClient()
   const sources = useQuery({ queryKey: keys.sources, queryFn: api.sources })
@@ -180,6 +178,7 @@ function Sources() {
       set(await api.addSource(url, isList ? key : undefined))
       setUrl('')
       setKey('')
+      onAdded?.()
     } catch (e) {
       setError(toUiError(e))
     } finally {
@@ -190,11 +189,11 @@ function Sources() {
     ({ official: t('settings.sourceOfficial'), github: t('settings.sourceGithub'), registry: t('settings.sourceList'), registry_signed: t('settings.sourceListSigned') })[s.kind]
 
   return (
-    <section className="panel">
-      <h2>{t('settings.sources')}</h2>
+    <section className={onAdded ? 'source-dialog' : 'panel'}>
+      {!onAdded && <h2>{t('settings.sources')}</h2>}
       <p className="muted">{t('settings.sourcesHelp')}</p>
       <ul className="mod-list">
-        {(sources.data ?? []).map((s) => (
+        {!onAdded && (sources.data ?? []).map((s) => (
           <li key={s.id} className={s.enabled ? 'mod-row' : 'mod-row off'}>
             <Toggle
               checked={s.enabled}
@@ -216,6 +215,7 @@ function Sources() {
           </li>
         ))}
       </ul>
+      {sources.isError && <ErrorBox error={toUiError(sources.error)} compact />}
       <form
         className="row add-source"
         onSubmit={(e) => {
@@ -223,41 +223,13 @@ function Sources() {
           if (url.trim()) void add()
         }}
       >
-        <input type="url" className="search" placeholder={t('settings.addSourcePlaceholder')} aria-label={t('settings.sources')} value={url} onChange={(e) => setUrl(e.target.value)} />
+        <input type="url" autoFocus={!!onAdded} className="search" placeholder={t('settings.addSourcePlaceholder')} aria-label={t('settings.sources')} value={url} onChange={(e) => setUrl(e.target.value)} />
         {isList && <input className="search" placeholder={t('settings.sourceKey')} aria-label={t('settings.sourceKey')} value={key} onChange={(e) => setKey(e.target.value)} />}
         <button type="submit" className="btn-primary" disabled={busy || !url.trim()}>
           {t('settings.addSource')}
         </button>
       </form>
       {error && <ErrorBox error={error} compact />}
-    </section>
-  )
-}
-
-function Updates({ version }: { version: string }) {
-  const { t } = useTranslation()
-  const u = useAppUpdate()
-  const working = u.phase === 'downloading' || u.phase === 'installing'
-  return (
-    <section className="panel">
-      <h2>{t('settings.updates')}</h2>
-      <p className="muted">aVIary {version} · {t('appUpdate.auto')}</p>
-      {u.update ? (
-        <div className="row">
-          <span>{t('settings.updateReady', { version: u.update.version })}</span>
-          <button type="button" className="btn-primary" onClick={() => void u.install()} disabled={working}>
-            {working ? t('appUpdate.downloading') : t('settings.installUpdate')}
-          </button>
-        </div>
-      ) : (
-        <div className="row">
-          <button type="button" className="btn-secondary" onClick={() => void u.checkNow()} disabled={u.phase === 'checking'}>
-            {u.phase === 'checking' ? t('common.loading') : t('settings.checkUpdates')}
-          </button>
-          {u.phase === 'none' && <span>✓ {t('settings.upToDate')}</span>}
-        </div>
-      )}
-      {u.phase === 'error' && u.error && <ErrorBox error={{ kind: u.update ? 'download_corrupt' : 'network', detail: u.error }} compact />}
     </section>
   )
 }
@@ -294,4 +266,3 @@ function Diagnostics() {
     </button>
   )
 }
-

@@ -20,6 +20,8 @@ pub enum Error {
     Invalid(String),
     #[error("conflict: {0}")]
     Conflict(String),
+    #[error("{0}")]
+    ManagedElsewhere(String),
     #[error("not found: {0}")]
     NotFound(String),
     #[error("the disk is full")]
@@ -55,6 +57,7 @@ impl Error {
             Error::UnsafeArchive(_) => "unsafe_archive",
             Error::Invalid(_) => "invalid",
             Error::Conflict(_) => "conflict",
+            Error::ManagedElsewhere(_) => "managed_elsewhere",
             Error::NotFound(_) => "not_found",
             Error::DiskFull => "disk_full",
             Error::ReadOnly(_) => "read_only",

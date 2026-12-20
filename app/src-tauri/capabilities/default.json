@@ -1,7 +1,7 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "What the aVIary window may do: its own commands, a folder picker, updates.",
+  "description": "GTA VIsta window controls and dialogs.",
   "windows": [
     "main"
   ],
@@ -9,8 +9,6 @@
     "core:default",
     "dialog:allow-open",
     "dialog:allow-message",
-    "updater:default",
-    "process:allow-restart",
     "core:window:allow-minimize",
     "core:window:allow-toggle-maximize",
     "core:window:allow-close",

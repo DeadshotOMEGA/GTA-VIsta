@@ -41,9 +41,9 @@ impl Net {
     pub fn new() -> Result<Self> {
         let client = reqwest::blocking::Client::builder()
             .user_agent(concat!(
-                "aVIary/",
+                "GTAVista/",
                 env!("CARGO_PKG_VERSION"),
-                " (+https://github.com/CrumbleCode/aVIary)"
+                " (+https://github.com/DeadshotOMEGA/GTA-VIsta)"
             ))
             .https_only(true)
             .connect_timeout(Duration::from_secs(15))

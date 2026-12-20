@@ -91,7 +91,7 @@ fn write(tx: &mut Tx, path: &std::path::Path, text: &str, n: usize) -> Result<()
 }
 
 /// Switches a mod's ini values on (`on`) or puts the old values back. A value someone changed by
-/// hand since aVIary set it is left alone. A missing ini file is skipped (its mod is not there).
+/// hand since GTA VIsta set it is left alone. A missing ini file is skipped (its mod is not there).
 pub fn apply(tx: &mut Tx, roots: &Roots, records: &mut [IniRecord], on: bool) -> Result<()> {
     for (n, r) in records.iter_mut().enumerate() {
         if r.applied == on {

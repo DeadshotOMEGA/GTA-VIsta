@@ -15,6 +15,7 @@ type Step =
   | { kind: 'success'; title: string; notes: string[]; howTo: { name: string; text: string }[] }
   | { kind: 'error'; error: UiError; retry?: () => void }
 
+import { canManageGame } from '../availability'
 import { FlowCtx } from './context'
 
 export function FlowProvider({ children }: { children: ReactNode }) {
@@ -88,7 +89,7 @@ export function FlowProvider({ children }: { children: ReactNode }) {
   // Once per install and start: versions whose list entry changed since they were placed go in again
   // (VISE 0.9.0 got its own ViceHook). Said afterwards; a failure (the game is open) waits for next time.
   const refreshedFor = useRef<string | null>(null)
-  const active = boot.data?.active ?? null
+  const active = canManageGame(installed) ? boot.data?.active : null
   useEffect(() => {
     if (!active || !installed.data || refreshedFor.current === active) return
     refreshedFor.current = active
@@ -336,7 +337,7 @@ export function FlowProvider({ children }: { children: ReactNode }) {
       const go = (cascade: boolean) => {
         void (async () => {
           if (own) {
-            // Its own installer takes it out; aVIary forgets it once that window closes.
+            // Its own installer takes it out; GTA VIsta forgets it once that window closes.
             const ok = await exec(t('dialogs.runUninstaller', { mod: name }), () => api.runInstaller(key, true), () => go(cascade))
             if (ok === undefined) return
           }

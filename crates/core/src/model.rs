@@ -7,7 +7,7 @@ use serde::{Deserialize, Serialize};
 /// Current schema version of every registry file.
 pub const SCHEMA: u32 = 1;
 
-/// `builds.json`: the game builds aVIary knows how to put mods into.
+/// `builds.json`: the game builds GTA VIsta knows how to put mods into.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub struct BuildsFile {
     pub schema: u32,
@@ -22,7 +22,7 @@ pub struct BuildDef {
     /// Executable names that identify this build, e.g. `larp.exe`.
     pub exe: Vec<String>,
     /// Folders the build loads mods from. Tokens: `{exe}`, `{root}`, `{localappdata}`.
-    /// The first one is where aVIary puts mods (`{mods}` in install rules).
+    /// The first one is where GTA VIsta puts mods (`{mods}` in install rules).
     pub mods_dirs: Vec<String>,
     /// Builds of one family (forks of the same runner, e.g. `larp`) load mods the same way: a mod that
     /// works on one should work on the others.
@@ -38,7 +38,7 @@ pub struct BuildDef {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub detect: Option<DetectHints>,
     /// `false` when the exe sits inside the game folder (Darner, VIctory): mods that need files beside
-    /// the exe cannot be installed there, because aVIary never writes into the game folder.
+    /// the exe cannot be installed there, because GTA VIsta never writes into the game folder.
     #[serde(default = "yes", skip_serializing_if = "is_true")]
     pub exe_files: bool,
     /// Environment variable that turns the build's mod loader off, informational.
@@ -314,7 +314,7 @@ pub struct InstallRule {
     pub program: bool,
 }
 
-/// A program of the mod that aVIary can start with a button, once it is placed.
+/// A program of the mod that GTA VIsta can start with a button, once it is placed.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub struct Launch {
     /// Path inside the archive; a `program` rule must place it.
@@ -323,7 +323,7 @@ pub struct Launch {
     pub label: Text,
 }
 
-/// A mod that only its own installer can put in place. aVIary downloads and checks it, starts it,
+/// A mod that only its own installer can put in place. GTA VIsta downloads and checks it, starts it,
 /// and starts it again to take the mod out. Used only when the files cannot be placed directly.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub struct Installer {
@@ -350,10 +350,10 @@ pub struct IniSetting {
     pub value: String,
 }
 
-/// An optional part of a mod that aVIary sets up on request once the mod is in, such as a local voice
-/// service: a Python runtime with packages, some downloaded files and a few ini values. aVIary does
+/// An optional part of a mod that GTA VIsta sets up on request once the mod is in, such as a local voice
+/// service: a Python runtime with packages, some downloaded files and a few ini values. GTA VIsta does
 /// every step itself from what this entry lists (pinned packages with their hashes, files with their
-/// hashes); it never runs a script from the mod. It lives in aVIary's data folder, not in the build.
+/// hashes); it never runs a script from the mod. It lives in GTA VIsta's data folder, not in the build.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub struct Extra {
     /// Short id, unique within the version, e.g. `local-voices`.
@@ -362,7 +362,7 @@ pub struct Extra {
     /// What it adds and what it needs (graphics card, disk space), shown before it starts.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub about: Text,
-    /// Disk space it takes once set up, in MB. aVIary does not start with less free space than this.
+    /// Disk space it takes once set up, in MB. GTA VIsta does not start with less free space than this.
     pub disk_mb: u64,
     /// Files of the installed mod copied into the extra's folder (e.g. the service's script).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]

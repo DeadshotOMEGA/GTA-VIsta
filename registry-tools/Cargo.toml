@@ -1,6 +1,6 @@
 [package]
 name = "registry-tools"
-description = "Validator, index builder and signer for the aVIary registry"
+description = "Validator, index builder and signer for the GTA VIsta registry"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

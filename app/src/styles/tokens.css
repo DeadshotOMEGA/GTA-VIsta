@@ -1,71 +1,62 @@
-/*
- * aVIary design tokens (redesign 2026-12).
- * Dark first: a cool-tinted near-black base, layered surfaces, ONE vivid accent.
- */
 :root {
-  /* Base: blue-tinted graphite, never pure black */
-  --bg: #0a0c11;
-  --bg-raised: #0f1219;
-  --surface-1: #141821;
-  --surface-2: #1b2030;
-  --surface-3: #252b3d;
-  --border: rgb(255 255 255 / 0.07);
-  --border-strong: rgb(255 255 255 / 0.13);
-  --glass: rgb(20 24 33 / 0.72);
-
-  --text: #eef1f7;
-  --text-2: #a3abbd;
-  --text-3: #6f7891;
-
-  /* Accent: the house colour, coral (chosen 2026-12-12) */
-  --accent: #ff6a4d;
-  --accent-hover: #ff8a72;
-  --accent-soft: rgb(255 106 77 / 0.13);
-  --accent-glow: rgb(255 106 77 / 0.3);
-  --on-accent: #0a0c11;
-
-  --success: #3ddc97;
-  --warning: #ffb547;
-  --danger: #f2457f;           /* rose: kept apart from the coral accent */
-  --info: #5cb8ff;
+  --bg: #090e1a;
+  --bg-raised: #0c1424;
+  --surface-1: #121b2b;
+  --surface-2: #18253b;
+  --surface-3: #22334b;
+  --border: rgb(164 193 234 / 0.12);
+  --border-strong: rgb(164 193 234 / 0.23);
+  --glass: rgb(18 27 43 / 0.92);
+  --text: #f2f6fc;
+  --text-2: #b7c3d7;
+  --text-3: #9baac0;
+  --accent: #20d9c2;
+  --accent-text: var(--accent);
+  --accent-hover: #54efdb;
+  --accent-soft: rgb(32 217 194 / 0.11);
+  --accent-glow: rgb(32 217 194 / 0.23);
+  --on-accent: #061b24;
+  --sunset: #ff7966;
+  --pink: #eb69a5;
+  --success: #4be4a4;
+  --warning: #ffc075;
+  --danger: #ff7a9e;
+  --info: #69bfff;
 
   --font-sans: 'Inter Variable', system-ui, 'Segoe UI', sans-serif;
   --font-display: 'Space Grotesk Variable', 'Inter Variable', system-ui, sans-serif;
-  --font-size-body: 14.5px;
-
+  --font-size-body: 14px;
   --radius-xs: 6px;
-  --radius-sm: 10px;
-  --radius: 14px;
-  --radius-lg: 20px;
-  --space: 8px;
-  --titlebar: 40px;
+  --radius-sm: 9px;
+  --radius: 12px;
+  --radius-lg: 18px;
+  --titlebar: 64px;
+  --sidebar: clamp(218px, 18vw, 250px);
   --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
-  --shadow-1: 0 1px 0 rgb(255 255 255 / 0.04) inset, 0 8px 24px rgb(0 0 0 / 0.35);
-  --shadow-2: 0 1px 0 rgb(255 255 255 / 0.06) inset, 0 24px 60px rgb(0 0 0 / 0.55);
+  --shadow-1: 0 8px 24px rgb(0 0 0 / 0.2);
+  --shadow-2: 0 18px 45px rgb(0 0 0 / 0.35);
   color-scheme: dark;
 }
 
 :root[data-theme='light'] {
-  --bg: #f3f5f9;
-  --bg-raised: #eef1f6;
-  --surface-1: #ffffff;
-  --surface-2: #f4f6fa;
-  --surface-3: #e6eaf2;
-  --border: rgb(10 14 25 / 0.08);
-  --border-strong: rgb(10 14 25 / 0.15);
-  --glass: rgb(255 255 255 / 0.8);
-  --text: #0e121b;
-  --text-2: #4a5368;
-  --text-3: #7a8398;
-  --accent-soft: color-mix(in srgb, var(--accent) 18%, transparent);
-  --on-accent: #0a0c11;
-  --danger: #c8283a;
-  --warning: #9a5b00;
-  --success: #12804f;
-  --shadow-1: 0 1px 2px rgb(10 14 25 / 0.06), 0 8px 24px rgb(10 14 25 / 0.06);
-  --shadow-2: 0 24px 60px rgb(10 14 25 / 0.18);
+  --bg: #f9fbfd;
+  --bg-raised: #f1f5f9;
+  --surface-1: white;
+  --surface-2: #edf2f7;
+  --surface-3: #dfe8f1;
+  --border: rgb(10 14 25 / 0.1);
+  --border-strong: rgb(10 14 25 / 0.2);
+  --glass: rgb(255 255 255 / 0.94);
+  --text: #0e1b30;
+  --text-2: #405069;
+  --text-3: #586985;
+  --accent-text: #007163;
+  --accent-soft: rgb(4 159 134 / 0.1);
+  --danger: #b32d50;
+  --warning: #975900;
+  --success: #11764a;
+  --info: #1669ac;
+  --shadow-1: 0 8px 24px rgb(10 14 25 / 0.05);
+  --shadow-2: 0 24px 60px rgb(10 14 25 / 0.15);
   color-scheme: light;
 }
-/* Accents that are too light to read as text on white get a darker text tone. */
-:root[data-theme='light'] { --accent-text: color-mix(in srgb, var(--accent) 55%, #000); }
-:root:not([data-theme='light']) { --accent-text: var(--accent); }

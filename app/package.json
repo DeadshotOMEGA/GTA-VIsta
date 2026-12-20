@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc -b && vite build",
+    "package:windows": "npm run lint && npm test && npm run tauri -- build --bundles nsis -- --locked && node ../scripts/collect-preview.mjs",
     "lint": "oxlint",
     "preview": "vite preview",
     "tauri": "tauri",

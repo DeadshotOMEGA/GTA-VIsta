@@ -7,3 +7,4 @@
 *.zip binary
 *.dll binary
 *.exe binary
+*.bmp binary

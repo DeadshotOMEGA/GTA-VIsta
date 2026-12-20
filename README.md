@@ -42,7 +42,7 @@ Set-Location app
 npm.cmd run tauri -- dev
 ```
 
-To build a preview installer, run `npm.cmd run tauri -- build --bundles nsis -- --locked` from `app`. Find the package in `target/release/bundle/nsis`. Release builds always use the embedded verification key. The catalog signing key is separate from application signing and is never needed to build the app.
+To build a local installer and matching SHA-256 checksum, run `npm.cmd run package:windows` from `app` after `npm.cmd ci`. The files are written to `dist/` at the repository root. The installer uses the current Windows account and is unsigned. Release builds always use the embedded verification key. The catalog signing key is separate from application signing and is never needed to build the app.
 
 Run `node scripts/notices.mjs` from the root after dependency changes. Review upstream changes on a separate branch before merging. Preserve local storage, signing, update and protocol settings when integrating upstream fixes.
 

@@ -59,7 +59,10 @@
           "Dutch"
         ],
         "displayLanguageSelector": false,
-        "installerIcon": "icons/icon.ico"
+        "installerIcon": "icons/icon.ico",
+        "sidebarImage": "icons/sidebar.bmp",
+        "headerImage": "icons/header.bmp",
+        "uninstallerIcon": "icons/icon.ico"
       }
     },
     "resources": {

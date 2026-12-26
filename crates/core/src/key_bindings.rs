@@ -3,6 +3,7 @@ mod editor;
 mod export;
 mod handbook;
 mod keyboard;
+mod lootgoblin;
 mod workspace;
 pub use export::{Export, render};
 pub use handbook::lookup;
@@ -162,6 +163,7 @@ pub struct Context {
     roots: Vec<(PathBuf, String, &'static str)>,
     excluded: Vec<PathBuf>,
     inventory_gap: bool,
+    lootgoblin: std::result::Result<Option<crate::applications::BindingCopy>, ()>,
     owners: BTreeMap<String, Owner>,
     siblings: BTreeMap<String, Vec<String>>,
     runner: Owner,
@@ -301,6 +303,8 @@ impl Context {
             roots,
             excluded,
             inventory_gap: inv.warnings.iter().any(|w| w != "reviewed-conflicts"),
+            lootgoblin: crate::applications::binding_copy(s, &r.install_id, lootgoblin::PROJECT)
+                .map_err(|_| ()),
             owners,
             siblings,
             runner,
@@ -831,6 +835,7 @@ fn scan_scope(ctx: &Context, cache: &mut Cache, staged: bool) -> Report {
     }
     if !staged {
         s.defaults();
+        lootgoblin::scan(&mut s);
     }
     for mut a in s.claims.into_values() {
         if a.name == "hudMenu"

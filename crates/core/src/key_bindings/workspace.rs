@@ -282,7 +282,7 @@ fn signature(a: &Action, e: &Entry) -> String {
         &a.stable, local, &a.chord, &e.id, &e.chord, &e.context, &e.version, &e.proof,
     ))
 }
-fn merge(r: &mut Report, e: &Entry, p: Option<&Provider>) {
+fn merge(c: &Context, r: &mut Report, e: &Entry, p: Option<&Provider>) {
     let Some((key, label)) = chord(&e.chord) else {
         return;
     };
@@ -304,12 +304,22 @@ fn merge(r: &mut Report, e: &Entry, p: Option<&Provider>) {
         version: e.version.clone(),
         value: label.clone(),
     };
+    let application_action = doc
+        .filter(|_| e.target.is_none())
+        .and_then(|_| c.lootgoblin.as_ref().ok()?.as_ref())
+        .filter(|copy| copy.project.eq_ignore_ascii_case(&e.owner))
+        .and_then(|_| lootgoblin::documented_action(&e.name));
     let active = !e.archived && p.map_or(e.owner.is_empty(), |p| p.active);
     let mut matches = r.actions.iter_mut().filter(|a| {
         same_owner(a, &e.owner)
-            && e.target
-                .as_ref()
-                .map_or_else(|| a.name.eq_ignore_ascii_case(&e.name), |t| t == &a.stable)
+            && e.target.as_ref().map_or_else(
+                || {
+                    a.name.eq_ignore_ascii_case(&e.name)
+                        || (a.loader == "application"
+                            && application_action == Some(a.name.as_str()))
+                },
+                |t| t == &a.stable,
+            )
     });
     let candidate = matches.next();
     if let Some(a) = candidate.filter(|_| matches.next().is_none() && !e.archived) {
@@ -374,7 +384,9 @@ fn merge(r: &mut Report, e: &Entry, p: Option<&Provider>) {
         key,
         chord: label,
         context: ctx_name(&e.context),
-        active,
+        // A linked native action may be disabled in LootGoblin. A saved
+        // README default must not turn that action back into an active claim.
+        active: active && application_action.is_none(),
         confidence: source,
         configurable: false,
         default: None,
@@ -466,7 +478,7 @@ fn compose(s: &Session, c: &Context, r: &mut Report, idle: bool) -> Result<()> {
             r.warnings.insert("limit", 1);
             break;
         }
-        merge(r, e, owners.get(&e.owner));
+        merge(c, r, e, owners.get(&e.owner));
     }
     r.workspace.data = data;
     r.workspace.owners = owners.into_values().collect();

@@ -176,6 +176,7 @@ export function capturedKey(e: Pick<KeyboardEvent, 'code' | 'key' | 'isComposing
   const candidate = e.code.startsWith('Numpad')
     ? e.code === 'NumpadComma' ? 'NumpadSeparator' : e.code
     : e.key === ' ' ? 'Space'
+    : /^Digit[0-9]$/.test(e.code) ? e.code.slice(-1)
     : keyboardIds.has(normalized) ? normalized
     : /^[A-Za-z0-9]+$/.test(e.code) && /^[^\p{L}\p{N}]$/u.test(e.key) ? e.code : ''
   return keyboardIds.get(candidate)

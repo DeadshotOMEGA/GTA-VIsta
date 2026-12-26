@@ -2021,6 +2021,7 @@ pub fn run() {
             installation::installation_report,
             installation::tracking_state,
             installation::tracking_start,
+            installation::tracking_open_folder,
             installation::tracking_finish,
             installation::tracking_cancel,
             installation::tracking_review,

@@ -49,6 +49,23 @@
   position: sticky; bottom: 0; padding: 10px 12px; border-radius: var(--radius-sm);
   background: var(--bg-raised); border: 1px solid var(--danger); font-size: 13px;
 }
+/* Preparation and folder results for the first snapshot. */
+.install-preparing { display: flex; gap: 14px; align-items: center; min-height: 90px; }
+.install-preparing .spinner { flex: none; }
+.install-preparing p { margin: 4px 0 0; color: var(--text-2); }
+.install-ready > ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.install-ready-folder {
+  display: grid; grid-template-columns: minmax(0,1fr) auto; align-items: center; gap: 5px 12px;
+  padding: 9px 11px; border: 1px solid var(--border); border-radius: var(--radius-sm);
+}
+.install-ready-path {
+  grid-column: 1 / -1; display: flex; align-items: center; gap: 8px; color: var(--text-2);
+}
+.install-ready-path code { user-select: text; overflow-wrap: anywhere; }
+.install-ready-folder [role="alert"] { grid-column: 1 / -1; color: var(--danger); }
+@media (prefers-reduced-motion: reduce) {
+  .install-preparing .spinner { animation: none; }
+}
 .install-footnote { color: var(--text-2); font-size: 12.5px; }
 .install-footnote strong { display: block; margin-top: 4px; color: var(--text); }
 .install-heading {

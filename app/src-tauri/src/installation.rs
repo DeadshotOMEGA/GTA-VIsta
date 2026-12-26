@@ -1,13 +1,28 @@
 //! Read-only discovery and one explicitly requested installation session.
 use super::{AppState, Res, UiError, blocking, lock};
-use aviary_core::installation::{
-    self as core, Confirmation, Draft, InstallationReport, Record, TrackingState,
+use aviary_core::{
+    installation::{
+        self as core, Confirmation, Draft, InstallationReport, Record, TrackingFolder,
+        TrackingState,
+    },
+    locations::{self, ResolvedLocations},
+    packages::{Folder, StageInspection},
 };
 use std::{
     sync::{Arc, Mutex},
     time::{Duration, Instant},
 };
 use tauri::{AppHandle, Emitter};
+use tauri_plugin_opener::OpenerExt;
+
+#[derive(serde::Serialize)]
+pub(super) struct TrackingStarted {
+    #[serde(flatten)]
+    state: TrackingState,
+    inspection: Option<StageInspection>,
+    stage_root: Option<std::path::PathBuf>,
+    locations: Option<ResolvedLocations>,
+}
 
 pub(super) fn progress(handle: AppHandle, install_id: String) -> Arc<dyn Fn(u64) + Send + Sync> {
     let last = Mutex::new(None::<Instant>);
@@ -51,7 +66,7 @@ pub(super) async fn tracking_start(
     install_id: String,
     handle: AppHandle,
     draft: Draft,
-) -> Res<TrackingState> {
+) -> Res<TrackingStarted> {
     let app = app.inner().clone();
     blocking(move || {
         let _guard = app
@@ -59,14 +74,50 @@ pub(super) async fn tracking_start(
             .try_lock()
             .map_err(|_| UiError::from("Wait for the VISE installer to close.".to_owned()))?;
         let s = lock(&app.session);
-        Ok(lock(&app.tracker).start(
+        let stage_root = draft
+            .package_id
+            .as_deref()
+            .and_then(|id| s.package_folder(id, Folder::Staging).ok());
+        let (state, inspection) = lock(&app.tracker).start_with_progress(
             &s,
             &install_id,
             draft,
-            progress(handle, install_id.clone()),
-        )?)
+            progress(handle.clone(), install_id.clone()),
+            |step| {
+                let _ = handle.emit(
+                    "installation-preparing",
+                    serde_json::json!({ "install_id": install_id, "step": step }),
+                );
+            },
+        )?;
+        Ok(TrackingStarted {
+            state,
+            inspection,
+            stage_root,
+            locations: locations::current(&s, &install_id).ok(),
+        })
     })
     .await
+}
+
+#[tauri::command]
+pub(super) async fn tracking_open_folder(
+    app: AppState<'_>,
+    install_id: String,
+    handle: AppHandle,
+    id: String,
+    target: TrackingFolder,
+) -> Res<()> {
+    let app = app.inner().clone();
+    let path = blocking(move || {
+        let s = lock(&app.session);
+        Ok(lock(&app.tracker).ready_folder(&s, &install_id, &id, target)?)
+    })
+    .await?;
+    handle
+        .opener()
+        .open_path(path.to_string_lossy(), None::<&str>)
+        .map_err(|e| UiError::from(e.to_string()))
 }
 
 #[tauri::command]

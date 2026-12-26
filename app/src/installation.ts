@@ -1,6 +1,6 @@
 import { invoke } from '@tauri-apps/api/core'
 import { repositoryRoot, repositoriesFor } from './manage.ts'
-import type { RepositoryLinks } from './api'
+import type { RepositoryLinks, StageInspection } from './api'
 
 export interface InstallFile {
   path: string
@@ -53,10 +53,27 @@ export interface TrackingState {
   events: number
 }
 
+export type GameFolder = 'runner' | 'mods' | 'plugins' | 'scripts' | 'additional' | 'mods_shvi' | 'plugins_shvi' | 'additional_shvi'
+export type TrackingFolder = { kind: 'stage'; relative: string } | { kind: GameFolder }
+
+export interface TrackingLocations {
+  runner: string
+  values: { mods: string | null; plugins: string | null; scripts: string | null }
+  additional: string | null
+}
+
+export interface TrackingStarted extends TrackingState {
+  inspection: StageInspection | null
+  stage_root: string | null
+  locations: TrackingLocations | null
+}
+
 export const tracking = {
   report: (installId: string) => invoke<InstallationReport>('installation_report', { installId }),
   state: (installId: string) => invoke<TrackingState>('tracking_state', { installId }),
-  start: (installId: string, draft: InstallDraft) => invoke<TrackingState>('tracking_start', { installId, draft }),
+  start: (installId: string, draft: InstallDraft) => invoke<TrackingStarted>('tracking_start', { installId, draft }),
+  openFolder: (installId: string, id: string, target: TrackingFolder) =>
+    invoke<void>('tracking_open_folder', { installId, id, target }),
   finish: (installId: string) => invoke<TrackingState>('tracking_finish', { installId }),
   cancel: (installId: string) => invoke<TrackingState>('tracking_cancel', { installId }),
   review: (installId: string, id: string) => invoke<TrackingState>('tracking_review', { installId, id }),

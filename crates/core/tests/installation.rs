@@ -6,7 +6,7 @@ use aviary_core::{
     config::{Install, Origin},
     crypto::{sha256_bytes, sha256_file},
     engine::ProcessProbe,
-    installation::{Confirmation, Draft, Record, Tracker, report},
+    installation::{Confirmation, Draft, Record, StartStep, Tracker, TrackingFolder, report},
     manage::{Method, ModLink},
     net::{Fetched, Http, Progress},
     session::Session,
@@ -623,6 +623,69 @@ fn saving_a_discovered_install_preserves_bad_history_and_never_invents_an_instal
         assert_eq!(result.history, vec![saved]);
         assert!(result.findings.is_empty());
         assert_eq!(snapshot(&w.bin), game);
+    });
+}
+
+#[test]
+fn tracking_opens_only_existing_session_folders_after_the_first_snapshot() {
+    isolated(|w| {
+        let package = stage(w, "v2.0");
+        let root =
+            w.s.package_folder(&package, aviary_core::packages::Folder::Staging)
+                .unwrap();
+        fs::create_dir_all(root.join("Release/content")).unwrap();
+        fs::write(root.join("Release/content/Thing.dll"), b"example payload").unwrap();
+        let mut setup = draft("v2.0");
+        setup.package_id = Some(package);
+        setup.installer = Some("install.bat".into());
+        let steps = std::cell::RefCell::new(vec![]);
+        let (started, inspection) = w
+            .tracker
+            .start_with_progress(&w.s, &w.id, setup, Arc::new(|_| {}), |step| {
+                steps.borrow_mut().push(step);
+            })
+            .unwrap();
+        assert!(matches!(
+            steps.into_inner().as_slice(),
+            [
+                StartStep::Validating,
+                StartStep::Snapshot,
+                StartStep::Watching
+            ]
+        ));
+        assert!(
+            inspection
+                .unwrap()
+                .installers
+                .iter()
+                .any(|p| p == "install.bat")
+        );
+        assert_eq!(started.phase, "watching");
+        let id = started.record.unwrap().id;
+        let folder = |target| w.tracker.ready_folder(&w.s, &w.id, &id, target);
+        assert_eq!(folder(TrackingFolder::Runner).unwrap(), w.bin);
+        assert_eq!(folder(TrackingFolder::Mods).unwrap(), w.bin.join("mods"));
+        assert_eq!(
+            folder(TrackingFolder::Stage("Release/content".into())).unwrap(),
+            root.join("Release/content")
+        );
+        assert!(folder(TrackingFolder::Scripts).is_err());
+        assert!(folder(TrackingFolder::Stage("../other".into())).is_err());
+        assert!(folder(TrackingFolder::Stage("install.bat".into())).is_err());
+        assert!(
+            w.tracker
+                .ready_folder(&w.s, &w.id, "old", TrackingFolder::Runner)
+                .is_err()
+        );
+        assert_eq!(w.tracker.state(&w.id).unwrap().phase, "watching");
+        fs::create_dir_all(w.bin.join("scripts")).unwrap();
+        assert!(folder(TrackingFolder::Scripts).is_ok());
+        w.tracker.cancel(&w.id).unwrap();
+        assert!(
+            w.tracker
+                .ready_folder(&w.s, &w.id, &id, TrackingFolder::Runner)
+                .is_err()
+        );
     });
 }
 

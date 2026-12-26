@@ -1,9 +1,9 @@
 import { createContext, useContext } from 'react'
-import type { InstallationReport, TrackingState } from '../installation'
+import type { InstallationReport, TrackingStarted, TrackingState } from '../installation'
 import type { RecordFilter, TrackTarget } from './installationView'
 
 export type Panel = { kind: 'start'; target: TrackTarget } | { kind: 'history'; filter: RecordFilter } |
-  { kind: 'review' } | { kind: 'discard'; resume: boolean } | null
+  { kind: 'ready'; start: TrackingStarted } | { kind: 'review' } | { kind: 'discard'; resume: boolean } | null
 
 export interface InstallationContext {
   locked: boolean

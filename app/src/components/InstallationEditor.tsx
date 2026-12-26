@@ -160,13 +160,23 @@ interface EditorProps {
   error: string
 }
 
+export type PreparingStep = 'validating' | 'snapshot' | 'watching'
+
+const preparingLabel = {
+  validating: 'installation.validating',
+  snapshot: 'installation.preparing',
+  watching: 'installation.startingWatch',
+} as const
+
 export function StartTracking({
   target,
   begin,
   close,
   busy,
+  step,
   error,
 }: EditorProps & {
+  step: PreparingStep
   target: TrackTarget
   begin: (draft: InstallDraft) => void
 }) {
@@ -187,25 +197,35 @@ export function StartTracking({
   const nl = useTranslation().i18n.language === 'nl'
   const boot = useBoot().data
   const label = boot?.installs.find((i) => i.id === boot.active)?.label
+  if (busy) {
+    return <Dialog open required title={t('installation.preparingTitle')} actions={null}>
+      <div className="install-preparing" role="status">
+        <div className="spinner" aria-hidden="true" />
+        <div>
+          <strong>{t(preparingLabel[step])}</strong>
+          <p>{t('installation.preparingWait')}</p>
+        </div>
+      </div>
+    </Dialog>
+  }
   return (
     <Dialog
       open
-      required={busy}
       title={t('installation.track')}
       onClose={close}
       actions={
         <>
-          <button type="button" className="btn-ghost" disabled={busy} onClick={close}>
+          <button type="button" className="btn-ghost" onClick={close}>
             {t('common.cancel')}
           </button>
           <button
             type="submit"
             form="install-start"
-            disabled={busy || !ready(value) || !allowed}
+            disabled={!ready(value) || !allowed}
             className="btn-primary install-begin"
           >
             <ScanLine size={16} />
-            {t(busy ? 'installation.preparing' : 'installation.start')}
+            {t('installation.start')}
           </button>
         </>
       }
@@ -213,10 +233,9 @@ export function StartTracking({
       <form
         className="installation-editor"
         id="install-start"
-        inert={busy}
         onSubmit={(e) => {
           e.preventDefault()
-          if (ready(value) && allowed && !busy) begin(normalizeDraft(value))
+          if (ready(value) && allowed) begin(normalizeDraft(value))
         }}
       >
         <p>{t('installation.intro')}</p>

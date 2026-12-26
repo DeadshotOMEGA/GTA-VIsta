@@ -267,6 +267,7 @@ export interface StorageInfo {
 
 /** Current relative paths under a verified package's staging directory. */
 export interface StageInspection {
+  content_root?: string
   override_method?: import('./details').PackageMethod
   project_default?: boolean
   interfaces?: Record<string, string[]>

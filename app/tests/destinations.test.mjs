@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { destinations } from '../src/destinations.ts'
+import { destinations, readyFolders } from '../src/destinations.ts'
 
 const rules = JSON.parse(readFileSync(new URL('../../crates/core/data/frameworks/index.json', import.meta.url))).framework_rules
 const loot = 'https://github.com/Matotoru/LootGoblinTracker'
@@ -55,4 +55,73 @@ test('No instructions guessed for ambiguous installers, missing games, incomplet
   assert.equal(suggest(staged(payload, { incomplete: true }), null)[0].reason, 'check')
   assert.equal(suggest(staged(payload, { installers: ['one.cmd', 'two.bat'] }))[0].reason, 'check')
   assert.equal(suggest(staged(payload, { installers: ['install.cmd'], preferred: 'install.cmd' }))[0].reason, 'managed')
+})
+
+const location = {
+  runner: 'C:\\Runner',
+  values: { mods: 'C:\\Runner\\mods', plugins: 'C:\\Runner\\plugins', scripts: 'C:\\Runner\\scripts' },
+  additional: null,
+}
+
+function readyPlan(inspection, method = 'manual', installer = null, locations = location) {
+  const inventory = { roots: { ...roots, ...locations.values }, files: [] }
+  return readyFolders({ inspection, locations, stage_root: 'C:\\Stage',
+    record: { package_id: 'demo', method, installer, project: null } }, inventory, rules, 'vodka')
+}
+
+test('A wrapped package with loader folders opens its copy root and runner', () => {
+  const plan = readyPlan(staged(['Release/mods/Foo/Foo.dll', 'Release/plugins/Bar.asi', 'Release/scripts/Baz.luau'],
+    { content_root: 'Release' }))
+  assert.deepEqual(plan.automatic, [
+    { target: { kind: 'stage', relative: 'Release' }, path: 'C:\\Stage\\Release' },
+    { target: { kind: 'runner' }, path: 'C:\\Runner' },
+  ])
+  assert.equal(plan.needsChoice, false)
+})
+
+test('Loose supported payloads open their matching loader folder', () => {
+  for (const [file, kind, interfaces] of [
+    ['Release/Mod.dll', 'mods', []],
+    ['Release/Trainer.asi', 'plugins', ['vise']],
+    ['Release/Script.luau', 'scripts', []],
+  ]) {
+    const plan = readyPlan(staged([file], { content_root: 'Release', interfaces: { [file]: interfaces } }))
+    assert.equal(plan.automatic[1].target.kind, kind)
+  }
+})
+
+test('Selected installers only open their own containing stage folder', () => {
+  for (const [method, file] of [['bat', 'Install.bat'], ['exe', 'Setup.exe'], ['msi', 'Setup.msi']]) {
+    const installer = 'Release/Installers/' + file
+    const plan = readyPlan(staged(['Mods/Mod.dll'], { installers: [installer] }), method, installer)
+    assert.deepEqual(plan.automatic.map(folder => folder.target), [{ kind: 'stage', relative: 'Release/Installers' }])
+    assert.equal(plan.installer, true)
+    assert.equal(plan.needsChoice, false)
+  }
+})
+
+test('Mixed layouts and redirected folders require an explicit choice where appropriate', () => {
+  const mixed = readyPlan(staged(['Mod.dll', 'plugins/Mod.asi']))
+  assert.equal(mixed.automatic.length, 1)
+  assert.equal(mixed.needsChoice, true)
+  assert.deepEqual(mixed.choices.map(folder => folder.target.kind), ['mods', 'plugins'])
+  const redirected = { ...location, values: { ...location.values, mods: 'D:\\Custom Mods' } }
+  const plan = readyPlan(staged(['mods/Mod.dll', 'plugins/Mod.asi']), 'manual', null, redirected)
+  assert.equal(plan.automatic.length, 1)
+  assert.equal(plan.needsChoice, true)
+  assert.equal(plan.choices[0].path, 'D:\\Custom Mods')
+})
+
+test('Incomplete package inspection never opens a destination automatically', () => {
+  const plan = readyPlan(staged(['mods/Mod.dll'], { incomplete: true }))
+  assert.equal(plan.automatic.length, 1)
+  assert.equal(plan.needsChoice, true)
+  assert.ok(plan.choices.length > 1)
+})
+
+test('Loose and pre-arranged payloads sharing one loader require explicit routing', () => {
+  const plan = readyPlan(staged(['Mod.dll', 'mods/Support.dll']))
+  assert.deepEqual(plan.automatic.map(folder => folder.target.kind), ['stage'])
+  assert.equal(plan.needsChoice, true)
+  for (const kind of ['runner', 'mods']) assert.ok(plan.choices.some(folder => folder.target.kind === kind))
 })

@@ -150,6 +150,28 @@ impl Scope {
     }
 }
 
+#[derive(Clone, Copy, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum StartStep {
+    Validating,
+    Snapshot,
+    Watching,
+}
+
+#[derive(Deserialize)]
+#[serde(tag = "kind", content = "relative", rename_all = "snake_case")]
+pub enum TrackingFolder {
+    Stage(String),
+    Runner,
+    Mods,
+    Additional,
+    Plugins,
+    Scripts,
+    ModsShvi,
+    AdditionalShvi,
+    PluginsShvi,
+}
+
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 pub struct Draft {
     pub name: String,
@@ -658,10 +680,23 @@ impl Tracker {
         draft: Draft,
         notify: Arc<dyn Fn(u64) + Send + Sync>,
     ) -> Result<TrackingState> {
+        self.start_with_progress(s, id, draft, notify, |_| {})
+            .map(|(state, _)| state)
+    }
+
+    pub fn start_with_progress(
+        &mut self,
+        s: &Session,
+        id: &str,
+        draft: Draft,
+        notify: Arc<dyn Fn(u64) + Send + Sync>,
+        step: impl Fn(StartStep),
+    ) -> Result<(TrackingState, Option<crate::packages::StageInspection>)> {
+        step(StartStep::Validating);
         self.idle()?;
         let scope = Scope::active(s, id)?;
         let d = draft.validated()?;
-        if let Some(pkg_id) = &d.package_id {
+        let inspection = if let Some(pkg_id) = &d.package_id {
             let packages = s.packages();
             let pkg = packages
                 .iter()
@@ -680,9 +715,14 @@ impl Tracker {
                     "Choose an installer from the current staged package.",
                 ));
             }
-        }
+            pkg.inspection.clone()
+        } else {
+            None
+        };
+        step(StartStep::Snapshot);
         let initial = conflict_review::capture(s, id)?;
         let before = snapshot::capture(&scope)?;
+        step(StartStep::Watching);
         let events = Arc::new(AtomicU64::new(0));
         let counter = events.clone();
         let watcher = snapshot::Watch::start(
@@ -749,7 +789,68 @@ impl Tracker {
             conflicts: vec![],
             stamp: None,
         });
-        self.state(id)
+        Ok((self.state(id)?, inspection))
+    }
+
+    /// Resolve a folder for the live session. Webview input cannot escape a
+    /// validated stage or configured game location.
+    pub fn ready_folder(
+        &self,
+        s: &Session,
+        id: &str,
+        record_id: &str,
+        target: TrackingFolder,
+    ) -> Result<PathBuf> {
+        let active = self.active(id)?;
+        if active.record.id != record_id || active.watching.is_none() {
+            return Err(invalid("This installation is no longer being tracked."));
+        }
+        let locations = crate::locations::current(s, id)?;
+        let path = match target {
+            TrackingFolder::Stage(relative) => {
+                let pkg = active
+                    .record
+                    .package_id
+                    .as_deref()
+                    .ok_or_else(|| invalid("This installation has no staged package."))?;
+                let root = s.package_folder(pkg, crate::packages::Folder::Staging)?;
+                if relative.len() > 4096 || check_relative(&relative).is_err() {
+                    return Err(invalid("The staged folder could not be verified."));
+                }
+                root.join(relative)
+            }
+            TrackingFolder::Additional | TrackingFolder::AdditionalShvi => {
+                let root = locations
+                    .additional
+                    .ok_or_else(|| invalid("The additional mods folder is unavailable."))?;
+                if matches!(target, TrackingFolder::AdditionalShvi) {
+                    root.join("shvi").join("plugins")
+                } else {
+                    root
+                }
+            }
+            TrackingFolder::Runner => locations.folder("runner")?,
+            TrackingFolder::Mods => locations.folder("mods")?,
+            TrackingFolder::Plugins => locations.folder("plugins")?,
+            TrackingFolder::Scripts => locations.folder("scripts")?,
+            TrackingFolder::ModsShvi => locations.folder("mods")?.join("shvi").join("plugins"),
+            TrackingFolder::PluginsShvi => {
+                locations.folder("plugins")?.join("shvi").join("plugins")
+            }
+        };
+        if !path.is_absolute()
+            || path.parent().is_none()
+            || path.to_string_lossy().starts_with(r"\\")
+            || path
+                .components()
+                .any(|c| matches!(c, std::path::Component::ParentDir))
+            || !plain(&path, true)
+        {
+            return Err(invalid(
+                "Choose an existing local folder without links or junctions.",
+            ));
+        }
+        Ok(path)
     }
 }
 

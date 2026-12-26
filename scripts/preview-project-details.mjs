@@ -352,6 +352,7 @@ export function detailsFixture({ page, result, examples, stages, files, componen
       check(!find('.pd-ack') && find('.install-begin').disabled, 'Wrong warning or automatic installer')
       await select('#install-installer', 'Install.bat')
       await click('.install-begin')
+      await click('dialog:has(.install-ready) .btn-primary')
       bridge.progress()
       await wait()
       check(

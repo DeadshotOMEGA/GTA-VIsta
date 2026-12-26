@@ -278,6 +278,9 @@ fn setting(name: &str, fields: Fields) -> Parsed {
             || matches!(
                 field,
                 "enabled"
+                    | "ctrl"
+                    | "shift"
+                    | "alt"
                     | "context"
                     | "active"
                     | "version"

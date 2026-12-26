@@ -121,6 +121,8 @@ test('expanded keys have stable IDs and keypad capture stays distinct', () => {
   assert.equal(keyLabel(capture('PageUp', 'PageUp')), 'PageUp')
   assert.equal(keyLabel(capture('+', 'NumpadAdd')), 'NumpadAdd')
   assert.equal(keyLabel(capture('+', 'Equal')), 'Equal')
+  assert.equal(capture('!', 'Digit1'), chordKey('1'))
+  assert.equal(capture(')', 'Digit0'), chordKey('0'))
   assert.notEqual(capture('1', 'Digit1'), capture('1', 'Numpad1'))
   assert.notEqual(capture('Enter', 'Enter'), capture('Enter', 'NumpadEnter'))
   assert.equal(capture('Dead', 'Quote'), undefined)

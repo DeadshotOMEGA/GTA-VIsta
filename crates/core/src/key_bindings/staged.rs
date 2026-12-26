@@ -205,6 +205,19 @@ mod tests {
     }
 
     #[test]
+    fn modifier_flags_are_not_digit_assignments() {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path().canonicalize().unwrap();
+        for key in ["F7", "1"] {
+            let settings = format!("[keys]\nctrl=1\nshift=0\nalt=0\nkey={key}");
+            fs::write(root.join("settings.ini"), settings).unwrap();
+            let report = stage_report(root.clone());
+            assert_eq!(report.actions.len(), 1);
+            assert_eq!(report.actions[0].chord, format!("Ctrl+{key}"));
+        }
+    }
+
+    #[test]
     fn only_live_overlaps_with_other_projects_are_reported() {
         let tmp = tempfile::tempdir().unwrap();
         let root = tmp.path().canonicalize().unwrap();

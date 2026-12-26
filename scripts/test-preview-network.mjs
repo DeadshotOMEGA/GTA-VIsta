@@ -1464,7 +1464,7 @@ try {
       process.exitCode = 1
       continue
     }
-    if (keyPages.includes(page) && !['Keys-Overview', 'Keys-Drawer', 'Keys-Reviewed', 'Keys-Partial', 'Keys-Narrow-NL','Keys-Observe','Keys-README','Keys-Edit','Keys-Discrepancy','Keys-Backup','Keys-Export','Keys-Edit-NL'].includes(page)) continue
+    if (keyPages.includes(page) && !['Keys-Expanded', 'Keys-Linked', 'Keys-Overview', 'Keys-Drawer', 'Keys-Reviewed', 'Keys-Partial', 'Keys-Narrow-NL','Keys-Observe','Keys-README','Keys-Edit','Keys-Discrepancy','Keys-Backup','Keys-Export','Keys-Edit-NL'].includes(page)) continue
     if (filterPages.includes(page) && page !== 'Discover-Filters') continue
     if (page.startsWith('Large-') && page !== 'Large-Stage') continue
     if (page.startsWith('Appearance-') && !['Appearance-Crop', 'Appearance-Discover'].includes(page)) continue

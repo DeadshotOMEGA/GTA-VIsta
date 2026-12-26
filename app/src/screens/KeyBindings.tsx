@@ -141,6 +141,16 @@ function Coverage({ report: r }: { report: BindingReport }) {
   )
 }
 
+// Keep the full, unambiguous name in the accessible label and tooltip.
+const keyCaps: Record<string, string> = {
+  Semicolon: ';', Equal: '=', Comma: ',', Minus: '-', Period: '.', Slash: '/', Backquote: '`',
+  BracketLeft: '[', Backslash: '\\', BracketRight: ']', Quote: "'", IntlBackslash: 'Intl \\',
+  Backspace: 'Bksp', PageUp: 'PgUp', PageDown: 'PgDn', PrintScreen: 'PrtSc',
+  CapsLock: 'Caps', ScrollLock: 'ScrLk', NumLock: 'Num', Escape: 'Esc',
+  NumpadMultiply: '*', NumpadAdd: '+', NumpadSubtract: '-', NumpadDivide: '/',
+  NumpadSeparator: 'Sep', NumpadDecimal: 'Dec', NumpadEnter: 'Enter',
+}
+
 export function KeyBindings({
   scan,
   query,
@@ -260,7 +270,7 @@ export function KeyBindings({
                         onClick={() => select(k === selected ? null : k)}
                         aria-pressed={k === selected}
                       >
-                        <strong>{keyLabel(k)}</strong>
+                        <strong>{keyCaps[keyLabel(k)] ?? keyLabel(k).replace(/^Numpad/, '')}</strong>
                         <span>
                           <Icon size={14} />
                           {count}

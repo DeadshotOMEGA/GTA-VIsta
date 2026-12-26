@@ -2,6 +2,7 @@
 export const keyPages = [
   'Overview',
   'Expanded',
+  'Linked',
   'Drawer',
   'Reviewed',
   'Partial',
@@ -103,6 +104,14 @@ export function keyFixture({ page, examples, find, all, enterText, boot }) {
     context: 'unknown',
   })
   add(12, 'Status HUD', 'hudMenu', 'script', '{scripts}/status-hud.luau', { confidence: 'default', configurable: true })
+  if (page === 'Keys-Linked' || page === 'Keys-Expanded') {
+    add(334, 'LootGoblin Tracker', 'lootMenu', 'setting', '{LootGoblin}/server/config.json', {
+      chord: 'N', loader: 'application', configurable: true,
+      project: 'https://github.com/Matotoru/LootGoblinTracker',
+      evidence: [{ source: 'setting', path: '{LootGoblin}/server/config.json', value: 'N',
+        selector: 'menuKey', reason: 'application', version: '1.7.0' }],
+    })
+  }
   const groups = [6, 10].map((key) => ({
     id: String(key),
     key,
@@ -440,6 +449,11 @@ export function keyFixture({ page, examples, find, all, enterText, boot }) {
       }
       check(all('.kb-keys button').length === 12 && badge() === '2', 'Missing keyboard or wrong key count')
       check(!find('.kb-page button[aria-pressed=true]:disabled'), 'Unexpected filter')
+      if (page === 'Keys-Linked') {
+        await click(rows().find(row => row.innerText.includes('LootGoblin Tracker') && row.innerText.includes('menu')))
+        check(document.body.innerText.includes('Settings, Native, Keyboard'), 'Missing linked configuration instructions')
+        return
+      }
       if (page === 'Keys-Expanded') {
         const groups = all('.kb-key-groups button')
         check(groups.length === 5, 'Missing keyboard groups')

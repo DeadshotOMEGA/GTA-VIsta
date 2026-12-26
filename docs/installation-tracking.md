@@ -8,7 +8,7 @@ Preview 16 keeps a separate history for each configured game. Scanning reads the
 2. Open **Installation history → Detected installations**. Expand a result to check the evidence, the version, and the matching or missing files. On a project or framework card, use **Installation details** for a narrower view.
 3. Select **Review installation** if you want to record it. Correct the version or method when necessary and check the files you want to include.
 
-![Example of a detected Wardrobe Studio installation](preview-16-detected.png)
+![Example of a detected Wardrobe Studio installation](https://raw.githubusercontent.com/DeadshotOMEGA/GTA-VIsta/49d26447e87db59f2539a428a1202c423e60d4eb/docs/preview-16-detected.png)
 
 | Evidence | What VIsta can establish |
 | --- | --- |
@@ -22,14 +22,14 @@ Preview 16 keeps a separate history for each configured game. Scanning reads the
 
 ## Track a new installation or update
 
-[See the installation guide in the project drawer](preview-21-guide.png)
+[See the installation guide in the project drawer](https://github.com/DeadshotOMEGA/GTA-VIsta/blob/49d26447e87db59f2539a428a1202c423e60d4eb/docs/preview-21-guide.png)
 
 1. Close the game. Choose **Track installation** on a staged mod, or **Installations → Track manual installation** for files you obtained separately. Choose the project or an added source, check the expected version, and select the installation method.
 2. Select **Start tracking**. The preparation dialog shows when VIsta checks your game, takes the first snapshot, and starts watching. Wait for **Ready to install**. VIsta opens the staged package and, for manual copying with a clear destination, the matching runner or loader folder. An installer opens only its staged folder. For mixed layouts, choose a folder after checking the installation instructions. If a folder fails to open, retry it or copy the path from the dialog.
 3. Install one project at a time. Stay in VIsta or switch between pages. Wait for all installer windows and child processes to finish, then select **Finish and review**. The folder event count shows activity. The final comparison identifies files.
 4. Check every group of changes. Filter by part of a path to find a specific file. Review the detected version and correct it when necessary. An expected version is a starting point, never proof of what the installer deployed.
 
-![Sample review with changed plugin files, a shared DLL, a Wardrobe pack and a moved ASI](preview-16-review.png)
+![Sample review with changed plugin files, a shared DLL, a Wardrobe pack and a moved ASI](https://raw.githubusercontent.com/DeadshotOMEGA/GTA-VIsta/49d26447e87db59f2539a428a1202c423e60d4eb/docs/preview-16-review.png)
 
 | Action | Effect |
 | --- | --- |
@@ -64,7 +64,7 @@ any files VIsta could not safely remove.
 
 In **Installations → Installation history**, expand a saved entry. VIsta shows the recorded time separately from installer time or tracking start and end times. It checks whether files still match. Use **Edit record** on a current installation to save a correction. The previous entry remains visible. Use **Edit project** in Installations to change a project URL.
 
-![Sample per-game history with current, changed and superseded records](preview-16-history.png)
+![Sample per-game history with current, changed and superseded records](https://raw.githubusercontent.com/DeadshotOMEGA/GTA-VIsta/49d26447e87db59f2539a428a1202c423e60d4eb/docs/preview-16-history.png)
 
 Mod Library compares the installed release with the latest release. A staged package alone does not establish an installed version. A missing or superseded installation stays in history. Frameworks shows relevant records for shared components. Mod Files shows the individual paths and which files are eligible to load.
 

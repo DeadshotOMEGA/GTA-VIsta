@@ -362,6 +362,68 @@ fn unchanged(path: &Path, size: u64, modified: std::time::SystemTime) -> bool {
 }
 
 impl Session {
+    pub fn clear_project_packages(&self, id: &str) -> Result<RetentionReport> {
+        let dir = records_dir(&self.dirs);
+        if !safe_ancestors(&dir) || !plain(&dir, true) {
+            return Err(Error::Invalid(
+                "Could not verify the package receipts folder.".into(),
+            ));
+        }
+        let records = receipts(&self.dirs);
+        let selected = records
+            .iter()
+            .find(|r| r.info.id == id)
+            .ok_or_else(|| Error::Invalid("The selected package is no longer available.".into()))?;
+        let links = self.config.repositories();
+        let project = |r: &Receipt| {
+            r.info
+                .project
+                .as_deref()
+                .and_then(|url| canonical(&links, url))
+        };
+        let target = project(selected);
+        let mut claims = BTreeMap::new();
+        for receipt in &records {
+            for path in std::iter::once(&receipt.download).chain(&receipt.stage) {
+                *claims.entry(path_id(path)).or_default() += 1;
+            }
+        }
+        let mut report = RetentionReport::default();
+        let pending = self.pending_stage();
+        for receipt in records.iter().filter(|r| match &target {
+            Some(project_id) => project(r).as_ref() == Some(project_id),
+            None => r.info.key == selected.info.key && project(r).is_none(),
+        }) {
+            let version = &receipt.info.version;
+            if pending.contains_key(&receipt.info.id) {
+                report
+                    .warnings
+                    .push(format!("{version}: a staging decision is pending."));
+                continue;
+            }
+            let mut failed = false;
+            for (kind, path) in std::iter::once((Folder::Downloads, &receipt.download))
+                .chain(receipt.stage.iter().map(|path| (Folder::Staging, path)))
+                .filter(|(_, path)| found(path))
+            {
+                let mut deletion = Deletion::default();
+                if let Err(error) = deletion
+                    .copy(self, receipt, path, kind, &claims)
+                    .and_then(|()| deletion.remove(&mut report))
+                {
+                    failed = true;
+                    report
+                        .warnings
+                        .push(format!("{version}: {}", redact(&error.to_string())));
+                }
+            }
+            if !failed {
+                report.removed_versions.push(version.clone());
+            }
+        }
+        Ok(report)
+    }
+
     pub(crate) fn retain_installed_releases(&self, record: &Record) -> RetentionReport {
         let mut report = RetentionReport::default();
         let limit = self.config.release_retention;

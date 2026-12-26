@@ -1,0 +1,9 @@
+.large-stage { display: grid; gap: 13px; overflow-wrap: anywhere; }
+.large-stage p, .large-stage dl, .large-stage dd { margin: 0; }
+.large-stage strong { display: flex; align-items: center; gap: 8px; color: var(--accent-text); }
+.large-stage svg { flex-shrink: 0; }
+.large-stage dl { display: grid; gap: 6px; padding: 12px 14px; background: var(--surface-2); border-radius: var(--radius-sm); }
+.large-stage dl div { display: flex; justify-content: space-between; gap: 12px; }
+.large-stage dt { color: var(--text-2); }
+.large-stage dd { font-variant-numeric: tabular-nums; font-weight: 600; white-space: nowrap; }
+.large-stage .path { white-space: normal; max-height: 6em; overflow: auto; }

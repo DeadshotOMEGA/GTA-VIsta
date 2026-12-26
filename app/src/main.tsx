@@ -11,7 +11,8 @@ import App from './App.tsx'
 const queryClient = new QueryClient({
   defaultOptions: {
     // The local backend can still open games and serve verified cached data offline.
-    queries: { networkMode: 'always', refetchOnWindowFocus: false, retry: 1, staleTime: 60_000 },
+    queries: { networkMode: 'always', refetchOnWindowFocus: false, retry: false, staleTime: 60_000 },
+    mutations: { networkMode: 'always', retry: false },
   },
 })
 

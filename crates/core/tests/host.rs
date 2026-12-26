@@ -44,6 +44,7 @@ fn text(s: &str) -> Text {
 
 fn version(v: &str, asset: Asset, install: &[(&str, &str)], keep: &[&str]) -> ModVersion {
     ModVersion {
+        identity: None,
         version: v.into(),
         released: "2026-12-19".into(),
         asset,

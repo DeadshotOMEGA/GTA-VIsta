@@ -48,6 +48,7 @@ fn text(s: &str) -> Text {
 
 fn version(v: &str, asset: Asset, install: &[(&str, &str)], keep: &[&str]) -> ModVersion {
     ModVersion {
+        identity: None,
         version: v.into(),
         released: "2026-12-12".into(),
         asset,
@@ -305,6 +306,58 @@ impl World {
 }
 
 fn noop(_: u64, _: Option<u64>) {}
+
+#[test]
+fn gta_hub_zip_places_companion_files_and_restores_existing_manual_copy() {
+    let mut w = World::new("vodka");
+    let asset = zip(
+        &w.root.join("homestead.zip"),
+        &[
+            ("homestead.dll", b"new dll"),
+            ("Homestead/coats.tsv", b"new data"),
+            ("Homestead/properties/example.txt", b"new property"),
+            ("Homestead/optional.exe", b"skip"),
+        ],
+    );
+    let mut project = entry(
+        "homestead",
+        ModKind::Mod,
+        &[],
+        &[],
+        vec![version("v0.2.0-rc.23", asset, &[], &[])],
+    );
+    let key = "list-337cfa3d/homestead";
+    project.key = key.into();
+    project.source_id = "list-337cfa3d".into();
+    project.source_name = "git.gtahub.st/seven/homestead".into();
+    project.trust = Trust::Unverified;
+    w.catalog.mods.push(project);
+    let build = w.build();
+    let t = Target {
+        install: &w.install,
+        build: &build,
+    };
+    let mods = t.roots().mods;
+    fs::create_dir_all(mods.join("Homestead")).unwrap();
+    fs::write(mods.join("homestead.dll"), b"old dll").unwrap();
+    fs::write(mods.join("Homestead/coats.tsv"), b"old data").unwrap();
+    fs::write(mods.join("Homestead/player-data.json"), b"keep").unwrap();
+    let before = snapshot(&w.builds_dir());
+    w.engine.install(t, &w.catalog, key, None, &noop).unwrap();
+    assert_eq!(fs::read(mods.join("homestead.dll")).unwrap(), b"new dll");
+    assert_eq!(
+        fs::read(mods.join("Homestead/coats.tsv")).unwrap(),
+        b"new data"
+    );
+    assert!(mods.join("Homestead/properties/example.txt").is_file());
+    assert!(!mods.join("Homestead/optional.exe").exists());
+    assert_eq!(
+        fs::read(mods.join("Homestead/player-data.json")).unwrap(),
+        b"keep"
+    );
+    w.engine.uninstall(t, key, false).unwrap();
+    assert_eq!(snapshot(&w.builds_dir()), before);
+}
 
 #[test]
 fn full_cycle_leaves_folder_byte_for_byte() {
@@ -634,6 +687,239 @@ fn foreign_files_and_safe_mode() {
     assert!(exe_dir.join("mods/camera.asi").is_file());
     assert!(exe_dir.join("mods/manual.asi").is_file());
     assert!(exe_dir.join("xinput1_4.dll").is_file());
+}
+
+#[test]
+fn vodka_manual_files_follow_the_launcher_paths_and_round_trip() {
+    let mut w = World::new("vodka");
+    w.install.mods_dir = Some(w.root.join("launcher/release/mods"));
+    w.install.origin = Origin::AmericasLauncher;
+    let build = w.build();
+    let t = Target {
+        install: &w.install,
+        build: &build,
+    };
+    let roots = t.roots();
+    w.engine
+        .install(t, &w.catalog, "open-all-interiors", None, &noop)
+        .unwrap();
+    w.engine
+        .install(t, &w.catalog, "camera", None, &noop)
+        .unwrap();
+    for (dir, names) in [
+        (
+            &roots.mods,
+            &["Manual.LuAu", "Pack/extra.asi", "lib/skip.dll"][..],
+        ),
+        (
+            &roots.exe,
+            &[
+                "plugins/Manual.DLL",
+                "plugins/old.ASI.off",
+                "scripts/Script.luau",
+                "scripts/other.asi",
+                "scripts/lib/ignored.luau",
+                "scripts/examples/example.luau",
+                "plugins/.disabled/unused.dll",
+                "mods/wrong.dll",
+                "scripts/notes.txt",
+            ][..],
+        ),
+    ] {
+        for name in names {
+            let path = dir.join(name);
+            fs::create_dir_all(path.parent().unwrap()).unwrap();
+            fs::write(path, b"manual").unwrap();
+        }
+    }
+    let before = (snapshot(&roots.exe), snapshot(&roots.mods));
+    let files = w.engine.foreign(t).unwrap();
+    assert_eq!(
+        files
+            .iter()
+            .map(|f| (f.path.as_str(), f.enabled))
+            .collect::<Vec<_>>(),
+        [
+            ("{exe}/plugins/Manual.DLL", true),
+            ("{exe}/plugins/old.ASI", false),
+            ("{exe}/scripts/Script.luau", true),
+            ("{exe}/scripts/other.asi", true),
+            ("{mods}/Manual.LuAu", true),
+            ("{mods}/Pack/extra.asi", true),
+        ]
+    );
+    for file in &files {
+        w.engine
+            .set_foreign_enabled(t, &file.path, !file.enabled)
+            .unwrap();
+        let changed = w
+            .engine
+            .foreign(t)
+            .unwrap()
+            .into_iter()
+            .find(|f| f.path == file.path)
+            .unwrap();
+        assert_ne!(changed.enabled, file.enabled);
+        w.engine
+            .set_foreign_enabled(t, &file.path, file.enabled)
+            .unwrap();
+    }
+    let sm = w.engine.safe_mode_on(t).unwrap();
+    assert_eq!(sm.foreign.len(), 5);
+    assert!(roots.exe.join("scripts/Script.luau.off").is_file());
+    assert!(roots.exe.join("plugins/Manual.DLL.off").is_file());
+    assert!(roots.mods.join("Manual.LuAu.off").is_file());
+    assert!(roots.exe.join("plugins/.disabled/unused.dll").is_file());
+    assert!(w.engine.foreign(t).unwrap().iter().all(|f| !f.enabled));
+    w.engine.safe_mode_off(t).unwrap();
+    assert_eq!((snapshot(&roots.exe), snapshot(&roots.mods)), before);
+}
+
+#[test]
+fn manual_toggles_reject_unlisted_paths_owned_aliases_and_collisions() {
+    let mut w = World::new("vodka");
+    let mut build = w.build();
+    let t = Target {
+        install: &w.install,
+        build: &build,
+    };
+    w.engine
+        .install(t, &w.catalog, "camera", None, &noop)
+        .unwrap();
+    let exe = t.roots().exe;
+    // The same physical path can have a second token spelling.
+    let mut state = w.engine.state(t).unwrap();
+    let files = &mut state.mods.get_mut("camera").unwrap().files;
+    files[0].path = aviary_core::paths::TokenPath::parse("{exe}/mods/camera.asi").unwrap();
+    let mut packaged = files[0].clone();
+    packaged.path = aviary_core::paths::TokenPath::parse("{exe}/plugins/owned.dll.off").unwrap();
+    files.push(packaged);
+    state.save(&w.engine.dirs).unwrap();
+    for name in [
+        "plugins/ok.dll",
+        "plugins/owned.dll.off",
+        "scripts/ok.luau",
+        "scripts/examples/example.luau",
+        "plugins/lib/sub.dll",
+        "unrelated/xinput1_4.dll",
+        "mods/.disabled/no.asi",
+        "mods/pack/sub/deep.luau",
+        "mods/both.dll",
+        "mods/both.dll.off",
+        "mods/loose.asi",
+        "scripts/odd.asi.off.off",
+    ] {
+        let path = exe.join(name);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(path, b"untouched").unwrap();
+    }
+    let before = snapshot(&exe);
+    assert_eq!(w.engine.foreign(t).unwrap().len(), 4);
+    for bad in [
+        "{exe}/vcruntime140.dll",
+        "{exe}/mods/loose.asi",
+        "{exe}/unrelated/xinput1_4.dll",
+        "{exe}/scripts/examples/example.luau",
+        "{exe}/plugins/lib/sub.dll",
+        "{exe}/plugins/owned.dll",
+        "{exe}/scripts/../vcruntime140.dll",
+        "{exe}/scripts/ok.luau/",
+        "{exe}/scripts/odd.asi",
+        "{mods}/camera.asi",
+        "{mods}/.disabled/no.asi",
+        "{mods}/pack/sub/deep.luau",
+        "{mods}/both.dll",
+        "{mods}/missing.dll",
+    ] {
+        assert!(
+            w.engine.set_foreign_enabled(t, bad, false).is_err(),
+            "{bad}"
+        );
+    }
+    w.install.mods_dir = Some(exe.join("plugins"));
+    let t = Target {
+        install: &w.install,
+        build: &build,
+    };
+    assert_eq!(w.engine.foreign(t).unwrap().len(), 3);
+    assert!(
+        w.engine
+            .set_foreign_enabled(t, "{mods}/ok.dll", false)
+            .is_err()
+    );
+    build.exe_files = false;
+    let t = Target {
+        install: &w.install,
+        build: &build,
+    };
+    assert!(w.engine.foreign(t).unwrap().is_empty());
+    assert!(
+        w.engine
+            .set_foreign_enabled(t, "{exe}/scripts/ok.luau", false)
+            .is_err()
+    );
+    assert!(
+        w.engine
+            .set_foreign_enabled(t, "{mods}/ok.dll", false)
+            .is_err()
+    );
+    assert_eq!(snapshot(&exe), before);
+}
+
+#[test]
+#[cfg(any(windows, unix))]
+fn manual_files_never_follow_a_replaced_scripts_folder() {
+    let w = World::new("vodka");
+    let build = w.build();
+    let t = Target {
+        install: &w.install,
+        build: &build,
+    };
+    let exe = t.roots().exe;
+    let scripts = exe.join("scripts");
+    fs::create_dir(&scripts).unwrap();
+    fs::write(scripts.join("example.luau"), b"original").unwrap();
+    w.engine.safe_mode_on(t).unwrap();
+    fs::rename(&scripts, exe.join("previous")).unwrap();
+
+    let outside = w.builds_dir().join("outside");
+    fs::create_dir(&outside).unwrap();
+    fs::write(outside.join("example.luau.off"), b"not ours").unwrap();
+    #[cfg(unix)]
+    std::os::unix::fs::symlink(&outside, &scripts).unwrap();
+    #[cfg(windows)]
+    {
+        // Directory junctions work without administrator or Developer Mode privileges.
+        let result = std::process::Command::new("cmd.exe")
+            .current_dir(&exe)
+            .args(["/D", "/C", "mklink", "/J", "scripts", r"..\outside"])
+            .output()
+            .unwrap();
+        assert!(result.status.success(), "{result:?}");
+    }
+    assert_eq!(
+        scripts.canonicalize().unwrap(),
+        outside.canonicalize().unwrap()
+    );
+    assert!(
+        !w.engine
+            .foreign(t)
+            .unwrap()
+            .iter()
+            .any(|f| f.name == "example.luau")
+    );
+    assert!(
+        w.engine
+            .set_foreign_enabled(t, "{exe}/scripts/example.luau", true)
+            .is_err()
+    );
+    w.engine.safe_mode_off(t).unwrap();
+    assert_eq!(
+        fs::read(outside.join("example.luau.off")).unwrap(),
+        b"not ours"
+    );
+    assert!(!outside.join("example.luau").exists());
+    assert!(exe.join("previous/example.luau.off").is_file());
 }
 
 #[test]

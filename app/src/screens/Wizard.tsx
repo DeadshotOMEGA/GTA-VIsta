@@ -101,6 +101,7 @@ export function Wizard({ boot, onDone }: { boot: Boot; onDone: () => void }) {
     }
     void qc.invalidateQueries({ queryKey: keys.catalog })
     void qc.invalidateQueries({ queryKey: keys.installed })
+    void qc.invalidateQueries({ queryKey: keys.frameworks })
     onDone()
   }
 
@@ -123,6 +124,13 @@ export function Wizard({ boot, onDone }: { boot: Boot; onDone: () => void }) {
                     {c.preferred && <span className="badge accent">{t('wizard.alPreferred')}</span>}
                   </span>
                   <span className="path">{c.exe}</span>
+                  {c.build_id === 'vodka' && (c.mods_dir || c.scripts_dir || c.plugins_dir) && (
+                    <dl className="choice-paths" aria-label={t('wizard.destinations')}>
+                      {c.mods_dir && <><dt>Mods</dt><dd className="path">{c.mods_dir}</dd></>}
+                      {c.scripts_dir && <><dt>Scripts</dt><dd className="path">{c.scripts_dir}</dd></>}
+                      {c.plugins_dir && <><dt>Plugins</dt><dd className="path">{c.plugins_dir}</dd></>}
+                    </dl>
+                  )}
                 </li>
               ))}
             </ul>

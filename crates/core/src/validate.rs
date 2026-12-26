@@ -13,7 +13,7 @@ use crate::rules;
 /// Problems found in one file; empty means valid.
 pub type Problems = Vec<String>;
 
-fn is_id(s: &str) -> bool {
+pub(crate) fn is_id(s: &str) -> bool {
     !s.is_empty()
         && s.len() <= 64
         && s.chars()
@@ -33,6 +33,9 @@ pub fn github_owner_repo(url: &str) -> Option<(String, String)> {
 
 pub fn check_builds(b: &BuildsFile) -> Problems {
     let mut p = Problems::new();
+    if let Some(rules) = &b.framework_rules {
+        p.extend(rules.validate());
+    }
     if b.schema != SCHEMA {
         p.push(format!("schema must be {SCHEMA}"));
     }

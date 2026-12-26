@@ -1,0 +1,142 @@
+/* Installation sessions stay visible across pages. */
+.install-watch, .install-notice {
+  padding: 14px clamp(24px,3vw,42px); display: flex; gap: 12px; align-items: center;
+  background: var(--surface-1); border-bottom: 1px solid var(--accent-glow); overflow-wrap: anywhere;
+}
+.install-actions { margin-bottom: 12px; flex-wrap: wrap; }
+.card > .track-start { align-self: flex-start; margin: 6px 16px 0; }
+.install-watch {
+  position: sticky; top: 0; z-index: 3; flex-wrap: wrap; justify-content: space-between;
+  background: color-mix(in srgb, var(--accent) 6%, var(--surface-1));
+}
+.install-watch > div:first-child { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: center; flex: 1 1 330px; }
+.install-watch > .row { margin-left: auto; gap: 6px; justify-content: end; }
+.install-watch strong, .install-heading, .install-note, .install-warnings, .install-entry small, .install-file small {
+  display: flex; align-items: center; gap: 7px;
+}
+.install-watch strong, .install-notice, .install-heading svg { color: var(--accent-text); }
+.install-watch p { margin: 0; flex-basis: 100%; font-size: 13px; color: var(--text-2); }
+.install-watch small, .install-watch span { color: var(--text-2); font-size: 12px; }
+.install-watch-warnings { flex-basis: 100%; max-height: 20vh; overflow: auto; color: var(--warning); font-size: 13px; }
+.install-watch-warnings summary { cursor: pointer; }
+.install-expected { font-size: 13px; }
+.install-expected strong { color: var(--accent-text); }
+.install-expected span { color: var(--warning); }
+.install-notice { padding-block: 5px; background: var(--surface-2); }
+.install-notice button { margin-left: auto; }
+.install-notice[role="alert"], :is(.installation-editor,.install-history-panel) [role="alert"] { color: var(--danger); }
+
+/* Keep confirmation actions visible while reviewing long installation reports. */
+.dialog[open]:has(.installation-editor,.install-history-panel) {
+  display: flex; flex-direction: column; width: min(710px,94vw); max-height: 92vh; padding: 20px 24px;
+}
+.dialog:has(.installation-editor,.install-history-panel) .dialog-body {
+  min-height: 0; overflow: auto; overscroll-behavior: contain; padding: 4px 8px 4px 4px; margin-left: -4px;
+  border-radius: var(--radius-sm);
+}
+.dialog:has(.installation-editor,.install-history-panel) .dialog-body:focus-visible { outline: 1px solid var(--accent-glow); }
+.dialog:has(.installation-editor,.install-history-panel) .dialog-actions {
+  margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--border);
+}
+.dialog-actions .install-discard { margin-right: auto; }
+.dialog-actions .install-discard-confirm { background: var(--danger); color: var(--bg); }
+.dialog-actions .install-discard-confirm:hover:not(:disabled) { background: var(--danger); box-shadow: 0 0 0 3px var(--border); }
+.installation-editor, .install-history-panel, .install-entry-content {
+  display: grid; grid-template-columns: minmax(0,1fr); gap: 13px; overflow-wrap: anywhere;
+}
+.installation-editor p { margin: 0; }
+.installation-editor > [role="alert"] {
+  position: sticky; bottom: 0; padding: 10px 12px; border-radius: var(--radius-sm);
+  background: var(--bg-raised); border: 1px solid var(--danger); font-size: 13px;
+}
+.install-footnote { color: var(--text-2); font-size: 12.5px; }
+.install-footnote strong { display: block; margin-top: 4px; color: var(--text); }
+.install-heading {
+  flex-wrap: wrap; gap: 6px 10px; background: var(--surface-2); padding: 9px 12px; border-radius: var(--radius-sm);
+}
+.install-heading > span:not(.install-confidence) { color: var(--text-2); font-size: 12px; }
+.install-fields { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 12px; }
+.install-fields > label, .install-url {
+  display: grid; gap: 5px; min-width: 0; color: var(--text-2); font-size: 13px; font-weight: 550;
+}
+.install-fields :is(.search,.select) { width: 100%; min-width: 0; min-height: 36px; font-size: 14px; font-weight: 450; }
+.install-url { grid-column: 1 / -1; }
+.install-url > div, .install-selection {
+  display: flex; justify-content: space-between; gap: 6px; flex-wrap: wrap; align-items: center;
+}
+.install-url .select { width: auto; max-width: 54%; min-height: 29px; font-size: 12px; }
+.install-url .search[aria-invalid="true"] { border-color: var(--danger); }
+.install-note, .install-warnings { align-items: flex-start; font-size: 12.5px; }
+.install-warnings, .install-note svg { color: var(--warning); }
+:is(.install-watch,.install-warnings,.install-note,.install-file,.install-notice) svg { flex: none; }
+.install-note svg, .install-warnings svg { margin-top: 2px; }
+
+.install-info {
+  display: grid; grid-template-columns: fit-content(42%) minmax(0,1fr); gap: 4px 14px;
+  margin: 0; font-size: 13px; user-select: text;
+}
+.install-info dt { color: var(--text-3); }
+.install-info dd { margin: 0; color: var(--text); }
+.install-info dd .path { display: block; margin-top: 2px; }
+.install-confidence {
+  display: inline-block; border-radius: 10px; padding: 2px 8px; font-size: 11.5px;
+  font-weight: 650; color: var(--text-2); background: var(--surface-3); vertical-align: middle;
+}
+.install-confidence[data-confidence="verified"] { color: var(--success); background: var(--accent-soft); }
+.install-confidence[data-confidence="unconfirmed"] { color: var(--warning); }
+.install-details { font-size: 13px; overflow-wrap: anywhere; color: var(--text-2); }
+.install-details > summary { color: var(--text-2); font-weight: 550; padding: 3px 0; }
+.install-details > summary .install-confidence { margin-left: 5px; }
+.install-details > strong, .install-details > small { display: block; margin: 5px 0; }
+.install-details > .install-info { margin-block: 6px; font-size: 12px; }
+.install-details > .row { gap: 0 8px; }
+.install-details > .row button { padding-inline: 0; color: var(--accent-text); }
+:is(.install-change-list,.install-entry,.install-details) > summary { cursor: pointer; }
+:is(.install-change-list,.install-entry,.install-details) > summary:hover { color: var(--accent-text); }
+
+.install-tabs { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
+.install-tabs button {
+  font: inherit; background: var(--surface-2); color: var(--text-2); border: 1px solid var(--border);
+  border-radius: var(--radius-sm); padding: 7px 12px; font-size: 13px; font-weight: 600;
+}
+.install-tabs button[aria-pressed="true"] { border-color: var(--accent-glow); color: var(--accent-text); background: var(--accent-soft); }
+.install-history-panel { gap: 9px; }
+.install-entry, .install-change-list {
+  border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--bg-raised);
+}
+.install-entry > summary {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 5px 8px; padding: 12px; color: var(--text);
+}
+.install-entry > summary::before { content: '▸'; color: var(--text-3); }
+.install-entry[open] > summary::before { content: '▾'; }
+.install-entry > summary > span:first-child { flex: 1 1 220px; }
+.install-entry > summary b { margin-left: 8px; color: var(--accent-text); font-size: 12px; }
+.install-entry small { color: var(--text-3); gap: 4px; }
+.install-entry small[data-current="current"] { color: var(--success); }
+.install-entry small:is([data-current="partial"],[data-current="changed"],[data-current="missing"]) { color: var(--warning); }
+.install-entry-content { padding: 12px; border-top: 1px solid var(--border); }
+.install-entry-content .install-import { justify-self: start; }
+.install-groups { display: grid; grid-template-columns: minmax(0,1fr); gap: 6px; }
+.install-selection { color: var(--text-2); font-size: 13px; }
+.install-selection .search { flex: 0 1 270px; min-width: 130px; min-height: 32px; }
+.install-change-list { background: var(--surface-2); }
+.install-change-list > summary { padding: 7px 12px; font-weight: 550; font-size: 13px; }
+.install-change-list > summary b { margin-left: 8px; color: var(--text-2); }
+.install-change-list > button { margin-left: 10px; color: var(--accent-text); }
+.install-change-list ul { list-style: none; padding: 0; margin: 0; }
+.install-file label {
+  display: flex; align-items: center; gap: 9px; border-top: 1px solid var(--border); padding: 7px 12px;
+}
+.install-file label:has(input) { cursor: pointer; }
+.install-file label:has(input):hover { background: var(--surface-3); }
+.install-file input { margin: 0; width: 16px; height: 16px; accent-color: var(--accent-text); flex: none; }
+.install-file .path { color: var(--text); user-select: text; }
+.install-file .path span { color: var(--text-3); }
+.install-file .path svg { margin: 0 5px; vertical-align: middle; }
+.install-file small { margin-left: auto; color: var(--warning); flex: none; }
+.install-file .install-linkable { color: var(--accent-text); }
+@media (max-width: 650px) {
+  .install-fields { grid-template-columns: minmax(0,1fr); }
+  .install-url .select { max-width: 100%; }
+  .dialog[open]:has(.installation-editor,.install-history-panel) { padding: 16px; }
+}

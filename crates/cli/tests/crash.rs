@@ -1,5 +1,4 @@
-//! Kills `gtavista-cli` in the middle of an install and checks that `repair` leaves a consistent state
-//! (handoff M2). Uses a locally signed index and fake build folders only.
+//! CLI deployment and crash recovery with a locally signed index and fake build folders only.
 
 use std::collections::BTreeMap;
 use std::fs;
@@ -43,6 +42,10 @@ fn snapshot(dir: &Path) -> BTreeMap<String, String> {
 }
 
 fn fixture() -> Fixture {
+    deployment_fixture(false)
+}
+
+fn deployment_fixture(include_vise: bool) -> Fixture {
     let tmp = tempfile::tempdir().unwrap();
     let root = tmp.path().to_path_buf();
     let build = root.join("Crashy");
@@ -58,6 +61,8 @@ fn fixture() -> Fixture {
             ("mods/Big/a.asi", b"a"),
             ("mods/Big/b.asi", b"b"),
             ("mods/Big/c.json", b"{}"),
+            ("scripts/demo.luau", b"script"),
+            ("plugins/demo.asi", b"plugin"),
         ] {
             z.start_file(n, zip::write::SimpleFileOptions::default())
                 .unwrap();
@@ -65,7 +70,7 @@ fn fixture() -> Fixture {
         }
         z.finish().unwrap();
     }
-    let entry = ModEntry {
+    let mut entry = ModEntry {
         schema: 1,
         id: "big".into(),
         name: "Big".into(),
@@ -85,6 +90,7 @@ fn fixture() -> Fixture {
         requires: vec![],
         conflicts: vec![],
         versions: vec![ModVersion {
+            identity: None,
             version: "1.0.0".into(),
             released: String::new(),
             asset: Asset {
@@ -121,11 +127,32 @@ fn fixture() -> Fixture {
         forks: None,
         external_stats: None,
     };
+    // Keep the sequence of file operations stable for tests with numbered crash points.
+    if include_vise {
+        for folder in ["scripts", "plugins"] {
+            entry.versions[0].install.push(InstallRule {
+                from: format!("{folder}/**"),
+                to: format!("{{exe}}/{folder}/"),
+                program: false,
+            });
+        }
+    }
+    // This signed, temporary registry describes fake executables. Keep the real
+    // CLI process guard active without matching a game running on the test host.
+    let mut builds = aviary_core::catalog::default_builds();
+    for build in &mut builds {
+        build.processes = vec![format!(
+            "gtavista-fixture-{}-{}.exe",
+            std::process::id(),
+            build.id
+        )];
+    }
     let index = Index {
         schema: 1,
         generated: "2026-12-12T00:00:00Z".into(),
-        builds: aviary_core::catalog::default_builds(),
+        builds,
         mods: vec![entry],
+        framework_rules: None,
     };
     let (sk, pk) = crypto::generate_keypair();
     aviary_core::catalog::write_signed_index(&index, &sk, &root.join("dist")).unwrap();
@@ -173,6 +200,71 @@ fn cli(f: &Fixture, args: &[&str], failpoint: Option<&str>) -> (i32, String) {
             String::from_utf8_lossy(&out.stderr)
         ),
     )
+}
+
+#[test]
+fn launcher_preview_matches_deployment_and_reimport_preserves_live_state() {
+    let f = deployment_fixture(true);
+    let local = f._tmp.path().join("local");
+    let launcher = local.join("AmericasLauncher");
+    let release = launcher.join("sources/vodka/target/release");
+    fs::create_dir_all(&release).unwrap();
+    fs::write(release.join("vodka.exe"), b"fake").unwrap();
+    fs::create_dir_all(local.join("larp/mods")).unwrap();
+    fs::write(
+        launcher.join("config.json"),
+        br#"{"SelectedRunnerId":"vodka"}"#,
+    )
+    .unwrap();
+    let run = |args: &[&str]| {
+        let (code, out) = cli(&f, args, None);
+        assert_eq!(code, 0, "{args:?} {out}");
+        out
+    };
+    let preview: serde_json::Value = serde_json::from_str(&run(&["--json", "americas"])).unwrap();
+    let candidate = &preview["candidates"][0];
+    for name in ["mods", "scripts", "plugins"] {
+        let path = candidate[format!("{name}_dir")].as_str().unwrap();
+        assert_eq!(Path::new(path), release.join(name));
+    }
+    let before = snapshot(&local);
+    run(&["americas", "--import"]);
+    assert_eq!(snapshot(&local), before);
+    let paths = ["mods/Big/a.asi", "scripts/demo.luau", "plugins/demo.asi"];
+    run(&["install", "big"]);
+    for path in paths {
+        assert!(release.join(path).is_file(), "{path}");
+    }
+    assert!(!local.join("larp/mods/Big").exists());
+
+    let custom = local.join("Separate mods");
+    let options = serde_json::json!({"runners":{"vodka":{"env":{"LARP_MODS_DIR":custom}}}});
+    fs::write(launcher.join("launch-options.json"), options.to_string()).unwrap();
+    let config = f.home.join("config.json");
+    let original = fs::read(&config).unwrap();
+    let (code, out) = cli(&f, &["americas", "--import"], None);
+    assert_ne!(code, 0, "{out}");
+    assert!(out.contains("conflict"), "{out}");
+    assert_eq!(fs::read(&config).unwrap(), original);
+    run(&["uninstall", "big"]);
+    for path in paths {
+        assert!(!release.join(path).exists(), "{path}");
+    }
+
+    run(&["americas", "--import"]);
+    run(&["detect", release.to_str().unwrap()]);
+    run(&["install", "big"]);
+    assert!(custom.join("Big/a.asi").is_file());
+    assert!(!release.join("mods/Big/a.asi").exists());
+    assert!(release.join("scripts/demo.luau").is_file());
+    assert!(release.join("plugins/demo.asi").is_file());
+    run(&["disable", "big"]);
+    run(&["enable", "big"]);
+    run(&["uninstall", "big"]);
+    assert!(!custom.join("Big/a.asi").exists());
+    for path in paths {
+        assert!(!release.join(path).exists(), "{path}");
+    }
 }
 
 #[test]

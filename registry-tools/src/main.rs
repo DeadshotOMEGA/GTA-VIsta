@@ -984,6 +984,7 @@ fn build_index(dir: &Path, out: &Path, stats: bool) -> Res<()> {
         schema: SCHEMA,
         generated: chrono::Utc::now().format("%Y-%m-%dT%H:%M:%SZ").to_string(),
         builds: reg.builds.builds,
+        framework_rules: reg.builds.framework_rules,
         mods,
     };
     fs::create_dir_all(out).map_err(err)?;
@@ -1172,6 +1173,7 @@ fn draft(
         requires: vec![],
         conflicts: vec![],
         versions: vec![ModVersion {
+            identity: None,
             version,
             released,
             asset: Asset {

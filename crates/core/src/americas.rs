@@ -4,11 +4,12 @@
 //! `%LOCALAPPDATA%\AmericasLauncher\config.json`. Empty folder fields mean its defaults.
 //! GTA VIsta never writes to Americas Launcher's files.
 
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
-use crate::paths::local_app_data;
+use crate::paths::{local_app_data, normalize};
 
 /// The fields GTA VIsta uses. Unknown fields are ignored, so new launcher versions keep working.
 #[derive(Debug, Clone, Default, Deserialize)]
@@ -16,7 +17,9 @@ use crate::paths::local_app_data;
 pub struct AlConfig {
     pub game_folder: String,
     pub game_exe: String,
-    pub vodka_root: String,
+    pub selected_runner_id: String,
+    pub vodka_install_dir: String,
+    pub linked_runners: BTreeMap<String, String>,
     pub cnf_folder: String,
     pub cnf_community_folder: String,
     pub cnf_amd_folder: String,
@@ -24,6 +27,7 @@ pub struct AlConfig {
     pub cnf_tag: String,
     pub cnf_amd_tag: String,
     pub cnf_selected: String,
+    #[serde(alias = "ReVIctoryFolder")]
     pub re_victory_folder: String,
     pub fox_hound_folder: String,
     pub nvidia_folder: String,
@@ -39,6 +43,9 @@ pub struct AlCandidate {
     pub exe: PathBuf,
     pub label: String,
     pub mods_dir: Option<PathBuf>,
+    /// VISE directories are relative to the executable even when the mods folder is redirected.
+    pub scripts_dir: Option<PathBuf>,
+    pub plugins_dir: Option<PathBuf>,
     pub version: Option<String>,
     /// The build Americas Launcher shows first (its last choice).
     pub preferred: bool,
@@ -80,6 +87,78 @@ fn non_empty(s: &str) -> Option<PathBuf> {
     (!t.is_empty()).then(|| PathBuf::from(t))
 }
 
+fn marker_exe(source: &Path) -> Option<PathBuf> {
+    let text = std::fs::read_to_string(source.join(".al-exe.txt")).ok()?;
+    let relative = non_empty(text.trim_start_matches('\u{feff}'))?;
+    let exe = normalize(&source.join(relative));
+    (exe.starts_with(source) && exe.is_file()).then_some(exe)
+}
+
+/// Match the launcher's RunDir for linked copies, including standalone release folders.
+fn linked_source(bin: &Path) -> &Path {
+    if bin
+        .file_name()
+        .is_some_and(|s| s.eq_ignore_ascii_case("release"))
+        && let Some(parent) = bin.parent()
+        && parent
+            .file_name()
+            .is_some_and(|s| s.eq_ignore_ascii_case("target"))
+    {
+        return parent.parent().unwrap_or(bin);
+    }
+    bin
+}
+
+/// Resolve only the runner's mod option. Never evaluate file placeholders or launch commands.
+/// A missing option uses the launcher's default. An empty option unsets LARP_MODS_DIR.
+fn vodka_mods(
+    home: &Path,
+    config: &AlConfig,
+    id: &str,
+    source: &Path,
+    bin: &Path,
+    default: PathBuf,
+) -> Option<PathBuf> {
+    let bytes = match std::fs::read(home.join("launch-options.json")) {
+        Ok(bytes) => bytes,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Some(default),
+        Err(_) => return None,
+    };
+    let options: serde_json::Value =
+        serde_json::from_slice(bytes.strip_prefix(b"\xef\xbb\xbf").unwrap_or(&bytes)).ok()?;
+    let mut value = &options;
+    for key in ["runners", id, "env", "LARP_MODS_DIR"] {
+        let Some((_, next)) = value
+            .as_object()?
+            .iter()
+            .find(|(k, _)| k.eq_ignore_ascii_case(key))
+        else {
+            return Some(default);
+        };
+        value = next;
+    }
+    let raw = value.as_str()?;
+    if raw.is_empty() {
+        return Some(bin.join("mods"));
+    }
+    if raw.contains("{file:")
+        || raw.trim().is_empty()
+        || (raw.contains("{gameFolder}") && config.game_folder.is_empty())
+        || (raw.contains("{gameExe}") && config.game_exe.is_empty())
+    {
+        return None;
+    }
+    let expanded = raw
+        .replace("{sourceDir}", &source.to_string_lossy())
+        .replace("{gameFolder}", &config.game_folder)
+        .replace("{gameExe}", &config.game_exe);
+    if expanded.contains(['{', '}', '\0']) {
+        return None;
+    }
+    let path = normalize(&bin.join(expanded));
+    (path.is_absolute() && path.parent().is_some() && !bin.starts_with(&path)).then_some(path)
+}
+
 /// Reads `config.json` (or the `.bak` copy Americas Launcher keeps when the main file is broken).
 pub fn read_config(home: &Path) -> Option<(PathBuf, AlConfig)> {
     for name in ["config.json", "config.json.bak"] {
@@ -115,8 +194,11 @@ pub fn detect_in(home: &Path, lad: &Path) -> Option<AlImport> {
                 .iter()
                 .any(|o| o.exe.as_os_str().eq_ignore_ascii_case(exe.as_os_str()))
         {
+            let Some(bin) = exe.parent() else { return };
             out.push(AlCandidate {
                 build_id: build.into(),
+                scripts_dir: (build == "vodka").then(|| bin.join("scripts")),
+                plugins_dir: (build == "vodka").then(|| bin.join("plugins")),
                 exe,
                 label,
                 mods_dir: mods,
@@ -127,6 +209,7 @@ pub fn detect_in(home: &Path, lad: &Path) -> Option<AlImport> {
     };
     let tag = |t: &str| (!t.trim().is_empty()).then(|| t.trim().to_string());
     let selected = c.cnf_selected.trim().to_lowercase();
+    let runner = c.selected_runner_id.trim().to_lowercase();
 
     // CNF-Larp variants (LarpCity based): <folder>\bin\larp.exe.
     let cnf = [
@@ -154,12 +237,13 @@ pub fn detect_in(home: &Path, lad: &Path) -> Option<AlImport> {
     ];
     for (key, folder, default_dir, label, t) in cnf {
         let dir = non_empty(folder).unwrap_or_else(|| lad.join(default_dir));
-        let preferred = selected == key || (selected.is_empty() && key == "community");
+        let preferred = (runner.is_empty() || runner == "cnf")
+            && (selected == key || (selected.is_empty() && key == "community"));
         push(
             "larpcity",
             dir.join("bin").join("larp.exe"),
             label.to_string(),
-            None,
+            (key != "original").then(|| dir.join("mods")),
             tag(t),
             preferred,
         );
@@ -167,23 +251,165 @@ pub fn detect_in(home: &Path, lad: &Path) -> Option<AlImport> {
 
     // Runners built from source: <runners root>\sources\<id>\<exe>.
     let runners_root = non_empty(&c.custom_runners_dir).unwrap_or_else(|| home.to_path_buf());
-    if let Ok(rd) = std::fs::read_dir(runners_root.join("sources")) {
+    let sources = runners_root.join("sources");
+    // Americas Launcher 3.4.9+ uses this managed mods folder even for a linked VODKA.
+    // VodkaRoot is for data and cache. VISE still uses the actual executable's directory.
+    // Binary releases live alongside, and can outlast, the old source checkout.
+    // A data/cache root alone never identifies a runner.
+    let linked_vodka = c
+        .linked_runners
+        .iter()
+        .any(|(k, v)| k.eq_ignore_ascii_case("vodka") && !v.trim().is_empty());
+    let mut release_preferred = false;
+    let launcher = crate::locations::vodka_config(lad);
+    let configured = non_empty(&c.vodka_install_dir);
+    let mut releases = Vec::new();
+    for bin in configured
+        .iter()
+        .cloned()
+        .chain(
+            launcher
+                .as_ref()
+                .and_then(|v| v.paths.larp_exe.parent().map(Path::to_owned)),
+        )
+        .chain([lad.join("vodka")])
+    {
+        let exe = bin.join("vodka.exe");
+        if !bin.is_absolute()
+            || !crate::frameworks::plain(&exe, false)
+            || releases.iter().any(|(e, _, _): &(PathBuf, _, _)| {
+                e.as_os_str().eq_ignore_ascii_case(exe.as_os_str())
+            })
+        {
+            continue;
+        }
+        let marker = bin.join(".al-release.txt");
+        let fields = if crate::frameworks::plain(&marker, false)
+            && marker.metadata().is_ok_and(|m| m.len() <= 4096)
+        {
+            std::fs::read_to_string(marker).unwrap_or_default()
+        } else {
+            String::new()
+        };
+        let active = fields.lines().any(|l| l.trim() == "active=1")
+            && fields
+                .lines()
+                .any(|l| l.trim().eq_ignore_ascii_case("exe=vodka.exe"));
+        let matching = launcher.as_ref().is_some_and(|cfg| {
+            cfg.paths
+                .larp_exe
+                .as_os_str()
+                .eq_ignore_ascii_case(exe.as_os_str())
+        });
+        let explicit = configured.as_ref().is_some_and(|p| p == &bin);
+        if !active && !explicit && !matching {
+            continue;
+        }
+        let version = fields
+            .lines()
+            .find_map(|l| l.strip_prefix("tag="))
+            .and_then(tag);
+        releases.push((
+            exe,
+            version,
+            (matching && active, explicit, matching, active),
+        ));
+    }
+    releases.sort_by_key(|(_, _, score)| std::cmp::Reverse(*score));
+    for (exe, version, _) in releases {
+        let bin = exe.parent().unwrap();
+        let Some(mods) = vodka_mods(home, &c, "vodka", bin, bin, bin.join("mods")) else {
+            continue;
+        };
+        let preferred = runner == "vodka" && !linked_vodka && !release_preferred;
+        release_preferred |= preferred;
+        push(
+            "vodka",
+            exe,
+            "VODKA release".into(),
+            Some(mods),
+            version,
+            preferred,
+        );
+    }
+    let mut vodka_profiles = [("vodka", "VODKA"), ("vodka-rdna", "VODKA-RDNA")];
+    // Two profiles can link the same exe. Keep the selected profile's paths in that case.
+    if runner == "vodka-rdna" {
+        vodka_profiles.reverse();
+    }
+    for (id, label) in vodka_profiles {
+        let src = sources.join(id);
+        let release = src.join("target").join("release");
+        let linked = c
+            .linked_runners
+            .iter()
+            .find(|(key, _)| key.eq_ignore_ascii_case(id))
+            .and_then(|(_, path)| non_empty(path));
+        let exe = linked
+            .clone()
+            .or_else(|| marker_exe(&src))
+            .unwrap_or_else(|| release.join("vodka.exe"));
+        if !exe.is_absolute()
+            || !exe.is_file()
+            || !exe
+                .file_name()
+                .is_some_and(|n| n.eq_ignore_ascii_case("vodka.exe"))
+        {
+            continue;
+        }
+        let bin = exe.parent().unwrap();
+        let source = if linked.is_some() {
+            linked_source(bin)
+        } else {
+            &src
+        };
+        let default = if id == "vodka-rdna" {
+            // An isolated local app-data root must never resolve to the player's roaming data.
+            let roaming = if std::env::var_os("LOCALAPPDATA").as_deref() == Some(lad.as_os_str()) {
+                let Some(path) = std::env::var_os("APPDATA") else {
+                    continue;
+                };
+                PathBuf::from(path)
+            } else {
+                lad.join("Roaming")
+            };
+            roaming.join("app.vglalala.vodka-rdna").join("mods")
+        } else {
+            release.join("mods")
+        };
+        let Some(mods) = vodka_mods(home, &c, id, source, bin, default) else {
+            tracing::warn!("Skipping {id} because the launcher's mods folder cannot be resolved");
+            continue;
+        };
+        push(
+            "vodka",
+            exe,
+            label.into(),
+            Some(mods),
+            None,
+            runner == id && !release_preferred,
+        );
+    }
+    if let Ok(rd) = std::fs::read_dir(&sources) {
         for e in rd.flatten() {
             let src = e.path();
             let id = e.file_name().to_string_lossy().to_string();
-            let mut exes = vec![];
-            if let Ok(marker) = std::fs::read_to_string(src.join(".al-exe.txt")) {
-                exes.push(src.join(marker.trim()));
+            if id.eq_ignore_ascii_case("vodka") || id.eq_ignore_ascii_case("vodka-rdna") {
+                continue;
             }
-            for name in [
-                "vodka.exe",
-                "larp.exe",
-                "victory.exe",
-                "clancy.exe",
-                "darner.exe",
-            ] {
-                exes.push(src.join("target").join("release").join(name));
-            }
+            let exes = match marker_exe(&src) {
+                Some(exe) => vec![exe],
+                None => [
+                    "vodka.exe",
+                    "larp.exe",
+                    "victory.exe",
+                    "clancy.exe",
+                    "darner.exe",
+                ]
+                .into_iter()
+                .map(|name| src.join("target").join("release").join(name))
+                .collect(),
+            };
             for exe in exes {
                 let name = exe
                     .file_name()
@@ -197,24 +423,28 @@ pub fn detect_in(home: &Path, lad: &Path) -> Option<AlImport> {
                     "darner.exe" => "darner",
                     _ => continue,
                 };
-                // Americas Launcher starts VODKA with LARP_MODS_DIR = <VodkaRoot>\mods.
-                let mods = (build == "vodka").then(|| {
-                    non_empty(&c.vodka_root)
-                        .unwrap_or_else(|| lad.join("larp"))
-                        .join("mods")
-                });
-                let label = if build == "vodka" {
-                    "VODKA".to_string()
-                } else {
-                    pretty(&id)
-                };
-                push(build, exe, label, mods, None, false);
+                let mods = (build == "vodka").then(|| exe.parent().unwrap().join("mods"));
+                push(
+                    build,
+                    exe,
+                    pretty(&id),
+                    mods,
+                    None,
+                    runner.eq_ignore_ascii_case(&id),
+                );
             }
         }
     }
 
     // Darner and VIctory live next to the game files.
-    let game = non_empty(&c.game_folder);
+    let game = non_empty(&c.game_exe)
+        .filter(|p| {
+            p.file_name()
+                .is_some_and(|n| n.eq_ignore_ascii_case("game_scarlett_master.exe"))
+                && crate::frameworks::plain(p, false)
+        })
+        .and_then(|p| p.parent().map(Path::to_owned))
+        .or_else(|| non_empty(&c.game_folder));
     let darner_dir = non_empty(&c.nvidia_folder).or_else(|| game.clone());
     if let Some(d) = darner_dir {
         push(
@@ -287,9 +517,110 @@ mod tests {
         let cnf = &imp.candidates[0];
         assert!(cnf.preferred);
         assert_eq!(cnf.version.as_deref(), Some("v1.3.1"));
+        assert_eq!(cnf.mods_dir, Some(lad.join("CNF-Larp-Community/mods")));
         assert_eq!(
             imp.candidates[1].mods_dir.as_deref(),
-            Some(lad.join("larp").join("mods").as_path())
+            Some(home.join("sources/vodka/target/release/mods").as_path())
+        );
+    }
+
+    #[test]
+    fn linked_vodka_uses_managed_mods_but_local_vise_folders() {
+        let t = tempfile::tempdir().unwrap();
+        let home = t.path().join("AmericasLauncher");
+        let managed = t.path().join("Custom runners");
+        let release = managed.join("sources/vodka/target/release");
+        let linked = t.path().join("Player copy/target/release");
+        fs::create_dir_all(&home).unwrap();
+        for bin in [&release, &linked] {
+            fs::create_dir_all(bin).unwrap();
+            fs::write(bin.join("vodka.exe"), b"x").unwrap();
+        }
+        let config = serde_json::json!({
+            "CustomRunnersDir": managed, "VodkaRoot": t.path().join("data"),
+            "LinkedRunners": {"vodka": linked.join("vodka.exe")}, "SelectedRunnerId": "vodka"
+        });
+        fs::write(home.join("config.json"), config.to_string()).unwrap();
+        let detect = || detect_in(&home, t.path()).unwrap().candidates;
+        let candidates = detect();
+        assert_eq!(candidates.len(), 1);
+        let v = &candidates[0];
+        assert!(v.preferred);
+        assert_eq!(v.exe, linked.join("vodka.exe"));
+        assert_eq!(v.mods_dir, Some(release.join("mods")));
+        assert_eq!(v.scripts_dir, Some(linked.join("scripts")));
+        assert_eq!(v.plugins_dir, Some(linked.join("plugins")));
+        for (value, expected) in [
+            ("{sourceDir}/shared", t.path().join("Player copy/shared")),
+            ("../mod-pack", t.path().join("Player copy/target/mod-pack")),
+            ("", linked.join("mods")),
+        ] {
+            let options = serde_json::json!({"runners":{"VODKA":{"env":{"larp_mods_dir":value}}}});
+            fs::write(home.join("launch-options.json"), options.to_string()).unwrap();
+            let v = &detect()[0];
+            assert_eq!(v.mods_dir, Some(expected));
+            assert_eq!(v.scripts_dir, Some(linked.join("scripts")));
+            assert_eq!(v.plugins_dir, Some(linked.join("plugins")));
+        }
+        let options = br#"{"runners":{"vodka":{"env":{"LARP_MODS_DIR":"{file:local.txt}"}}}}"#;
+        fs::write(home.join("launch-options.json"), options).unwrap();
+        assert!(detect().is_empty());
+    }
+
+    #[test]
+    fn marker_selects_one_vodka_executable_and_ignores_the_data_root() {
+        let t = tempfile::tempdir().unwrap();
+        let home = t.path().join("AmericasLauncher");
+        let src = home.join("sources/vodka");
+        let release = src.join("target/release");
+        let bin = src.join("custom");
+        fs::create_dir_all(&release).unwrap();
+        fs::create_dir_all(&bin).unwrap();
+        fs::write(release.join("vodka.exe"), b"old").unwrap();
+        fs::write(bin.join("vodka.exe"), b"new").unwrap();
+        fs::write(src.join(".al-exe.txt"), "\u{feff}custom/vodka.exe\n").unwrap();
+        fs::write(home.join("config.json"), br#"{"VodkaRoot":"data"}"#).unwrap();
+        let imp = detect_in(&home, t.path()).unwrap();
+        assert_eq!(imp.candidates.len(), 1);
+        assert_eq!(imp.candidates[0].mods_dir, Some(release.join("mods")));
+        assert_eq!(imp.candidates[0].exe, bin.join("vodka.exe"));
+        assert_eq!(imp.candidates[0].scripts_dir, Some(bin.join("scripts")));
+        assert_eq!(imp.candidates[0].plugins_dir, Some(bin.join("plugins")));
+    }
+
+    #[test]
+    fn matching_release_precedes_legacy_build_and_keeps_runner_paths_separate() {
+        let t = tempfile::tempdir().unwrap();
+        let home = t.path().join("AmericasLauncher");
+        let legacy = home.join("sources/vodka/target/release");
+        let release = t.path().join("vodka");
+        let roaming = t.path().join("Roaming/app.skuza.vodka");
+        for p in [&legacy, &release, &roaming] {
+            fs::create_dir_all(p).unwrap();
+        }
+        for p in [&legacy, &release] {
+            fs::write(p.join("vodka.exe"), "fixture").unwrap();
+        }
+        fs::write(
+            home.join("config.json"),
+            r#"{"SelectedRunnerId":"vodka","VodkaRoot":"data","VodkaInstallDir":""}"#,
+        )
+        .unwrap();
+        fs::write(
+            release.join(".al-release.txt"),
+            "exe=vodka.exe\nactive=1\ntag=v0.8.1",
+        )
+        .unwrap();
+        fs::write(roaming.join("launcher-config.json"),serde_json::json!({"paths":{"larpExe":release.join("vodka.exe"),"modsDir":t.path().join("extra")}}).to_string()).unwrap();
+        let imp = detect_in(&home, t.path()).unwrap();
+        let current = imp.candidates.iter().find(|c| c.preferred).unwrap();
+        assert_eq!(current.exe, release.join("vodka.exe"));
+        assert_eq!(current.version.as_deref(), Some("v0.8.1"));
+        assert_eq!(current.mods_dir, Some(release.join("mods")));
+        assert!(
+            imp.candidates
+                .iter()
+                .any(|c| !c.preferred && c.exe == legacy.join("vodka.exe"))
         );
     }
 

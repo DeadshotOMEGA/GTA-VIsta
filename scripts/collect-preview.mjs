@@ -1,8 +1,10 @@
-// Stage the NSIS bundle and checksum locally. Nothing is uploaded.
+// Stage the NSIS installer and a self-contained portable folder as a ZIP.
+import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
-import { join, resolve } from 'node:path'
+import { copyFileSync, lstatSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { basename, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { verifyRuntime } from './prepare-diagnostics.mjs'
 
 const root = fileURLToPath(new URL('../', import.meta.url))
 const { version } = JSON.parse(readFileSync(join(root, 'app/package.json'), 'utf8'))
@@ -11,14 +13,36 @@ const rust = readFileSync(join(root, 'Cargo.toml'), 'utf8').split(/\r?\n/)
 if (!rust.includes('version = "' + version + '"')) throw new Error('Rust and frontend versions differ')
 
 const target = process.env.CARGO_TARGET_DIR ? resolve(process.env.CARGO_TARGET_DIR) : join(root, 'target')
-const source = join(target, 'release/bundle/nsis', 'GTA VIsta_' + version + '_x64-setup.exe')
-const filename = 'GTA-VIsta_' + version + '_x64-setup.exe'
+const release = join(target, 'release')
+const source = join(release, 'bundle/nsis', 'GTA VIsta_' + version + '_x64-setup.exe')
+const stem = 'GTA-VIsta_' + version + '_x64'
 const dist = join(root, 'dist')
-const output = join(dist, filename)
-const sha256 = (path) => createHash('sha256').update(readFileSync(path)).digest('hex')
-const digest = sha256(source)
+const setup = join(dist, stem + '-setup.exe')
+const portable = join(dist, stem + '-portable.zip')
+const digest = (path) => createHash('sha256').update(readFileSync(path)).digest('hex')
+function checksum(path) {
+  const sha256 = digest(path)
+  writeFileSync(path + '.sha256', sha256 + '  ' + basename(path) + '\n')
+  console.log(path, '\nSHA-256', sha256)
+}
+
+const names = verifyRuntime(join(release, 'diagnostics'))
+const files = ['gtavista.exe', 'LICENSE.txt', 'THIRD-PARTY-NOTICES.txt', ...names.map(name => 'diagnostics/' + name)]
+for (const file of files) {
+  if (!lstatSync(join(release, file)).isFile()) throw new Error('Bad portable input ' + file)
+}
 mkdirSync(dist, { recursive: true })
-copyFileSync(source, output)
-if (sha256(output) !== digest) throw new Error('Installer copy failed verification')
-writeFileSync(output + '.sha256', digest + '  ' + filename + '\n')
-console.log(output, '\nSHA-256', digest)
+copyFileSync(source, setup)
+if (digest(setup) !== digest(source)) throw new Error('Installer copy failed verification')
+checksum(setup)
+
+const tar = (...args) => execFileSync('tar.exe', args, {
+  cwd: release, windowsHide: true, maxBuffer: 64 * 1024 * 1024,
+})
+tar('-acf', portable, ...files)
+for (const file of files) {
+  if (!tar('-xOf', portable, file).equals(readFileSync(join(release, file)))) {
+    throw new Error('Portable ZIP verification failed for ' + file)
+  }
+}
+checksum(portable)

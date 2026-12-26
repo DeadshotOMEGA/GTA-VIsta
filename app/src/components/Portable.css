@@ -1,0 +1,93 @@
+.portable-box {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-size: 14px;
+}
+.portable-box > *,
+.pa-entry > *,
+.pa-controls > * {
+  min-width: 0;
+  max-width: 100%;
+}
+.portable-box :is(p, h3) {
+  margin: 0;
+}
+.portable-box h3 {
+  font-size: 16px;
+}
+.portable-box small,
+.pa-entry small {
+  color: var(--text-2);
+  display: block;
+  overflow-wrap: anywhere;
+}
+.portable-box label:not(.pa-check),
+.pa-entry {
+  display: grid;
+  gap: 5px;
+}
+.pa-entry {
+  border-left: 3px solid var(--accent);
+  padding: 6px 10px;
+}
+.pa-entry[data-warning='true'] {
+  border-color: var(--warn, #ed955c);
+}
+.pa-controls,
+.pa-check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.pa-check {
+  justify-content: flex-start;
+  flex-wrap: nowrap;
+  overflow-wrap: anywhere;
+}
+.portable-box :is(select, input:not([type='checkbox'])) {
+  width: 100%;
+  min-width: 0;
+  padding: 8px 10px;
+  border: 1px solid var(--border-strong);
+  border-radius: 8px;
+  background: var(--surface-2);
+  color: var(--text);
+}
+.portable-box details {
+  padding-block: 4px;
+}
+.portable-box summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+.portable-box details[open] summary {
+  margin-bottom: 8px;
+}
+.pa-review {
+  border: 1px solid var(--border-strong);
+  padding: 12px;
+  border-radius: 12px;
+  background: var(--surface-2);
+  display: grid;
+  gap: 10px;
+}
+.pa-review-list {
+  max-height: 200px;
+  overflow: auto;
+}
+.pa-review-list label {
+  margin: 6px 0;
+}
+.launch-summary {
+  margin-block: 12px;
+}
+.portable-box .pa-controls button {
+  white-space: normal;
+  height: auto;
+}
+.pa-entry strong {
+  font-size: 13px;
+}

@@ -18,6 +18,7 @@
   --on-accent: #061b24;
   --sunset: #ff7966;
   --pink: #eb69a5;
+  --staged: #ffd166;
   --success: #4be4a4;
   --warning: #ffc075;
   --danger: #ff7a9e;
@@ -54,6 +55,7 @@
   --accent-soft: rgb(4 159 134 / 0.1);
   --danger: #b32d50;
   --warning: #975900;
+  --staged: #805900;
   --success: #11764a;
   --info: #1669ac;
   --shadow-1: 0 8px 24px rgb(10 14 25 / 0.05);

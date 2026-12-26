@@ -8,18 +8,28 @@ pub enum Error {
     GameRunning(String),
     #[error("no internet or the server could not be reached: {0}")]
     Network(String),
+    #[error("{0}")]
+    Http(#[from] crate::net::NetworkError),
     #[error("download did not match: expected {expected}, got {actual}")]
     HashMismatch { expected: String, actual: String },
     #[error("download has the wrong size: expected {expected} bytes, got {actual}")]
     SizeMismatch { expected: u64, actual: u64 },
+    #[error(
+        "This release exceeds the {limit_mib} MiB limit for downloads and imports. Choose a smaller release."
+    )]
+    DownloadTooLarge { limit_mib: u64 },
     #[error("the mod list's signature is missing or wrong")]
     BadSignature,
     #[error("unsafe archive: {0}")]
     UnsafeArchive(String),
+    #[error("this package needs approval before staging large files")]
+    LargeStage(crate::archive::StageReview),
     #[error("invalid registry entry: {0}")]
     Invalid(String),
     #[error("conflict: {0}")]
     Conflict(String),
+    #[error("{0}")]
+    ImportConflict(String),
     #[error("{0}")]
     ManagedElsewhere(String),
     #[error("not found: {0}")]
@@ -47,16 +57,39 @@ pub enum Error {
 }
 
 impl Error {
+    pub fn network_info(&self) -> Option<crate::net::NetworkError> {
+        match self {
+            Self::Http(error) => Some(error.clone()),
+            _ => None,
+        }
+    }
+
+    pub fn invalid_response(url: &str) -> Self {
+        crate::net::NetworkError::invalid(url).into()
+    }
+
     /// A short machine-readable kind the UI uses to choose its message and button.
     pub fn kind(&self) -> &'static str {
         match self {
             Error::GameRunning(_) => "game_running",
             Error::Network(_) => "network",
+            Error::Http(e) => match e.kind.as_str() {
+                "rate_limited" => "rate_limited",
+                "forbidden" => "forbidden",
+                "not_found" => "not_found",
+                "server" => "server",
+                "timeout" => "timeout",
+                "invalid_response" => "invalid_response",
+                _ => "network",
+            },
             Error::HashMismatch { .. } | Error::SizeMismatch { .. } => "download_corrupt",
+            Error::DownloadTooLarge { .. } => "download_too_large",
             Error::BadSignature => "bad_signature",
             Error::UnsafeArchive(_) => "unsafe_archive",
+            Error::LargeStage(_) => "large_stage",
             Error::Invalid(_) => "invalid",
             Error::Conflict(_) => "conflict",
+            Error::ImportConflict(_) => "import_conflict",
             Error::ManagedElsewhere(_) => "managed_elsewhere",
             Error::NotFound(_) => "not_found",
             Error::DiskFull => "disk_full",

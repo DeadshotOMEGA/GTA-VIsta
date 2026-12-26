@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { listen } from '@tauri-apps/api/event'
 import { api, toUiError, tr, type CatalogMod, type InstallPlan, type Report, type UiError } from '../api'
@@ -15,7 +15,6 @@ type Step =
   | { kind: 'success'; title: string; notes: string[]; howTo: { name: string; text: string }[] }
   | { kind: 'error'; error: UiError; retry?: () => void }
 
-import { canManageGame } from '../availability'
 import { FlowCtx } from './context'
 
 export function FlowProvider({ children }: { children: ReactNode }) {
@@ -86,26 +85,8 @@ export function FlowProvider({ children }: { children: ReactNode }) {
     [fail, refresh],
   )
 
-  // Once per install and start: versions whose list entry changed since they were placed go in again
-  // (VISE 0.9.0 got its own ViceHook). Said afterwards; a failure (the game is open) waits for next time.
-  const refreshedFor = useRef<string | null>(null)
-  const active = canManageGame(installed) ? boot.data?.active : null
-  useEffect(() => {
-    if (!active || !installed.data || refreshedFor.current === active) return
-    refreshedFor.current = active
-    void api
-      .refreshInstalled()
-      .then((r) => {
-        if (!r.refreshed?.length && !r.foreign_off?.length) return
-        refresh({ catalog: false })
-        succeed(
-          t('dialogs.refreshedTitle'),
-          r,
-          r.refreshed?.length ? [t('dialogs.refreshedText', { mods: r.refreshed.join(', ') })] : [],
-        )
-      })
-      .catch((e) => console.warn('refresh_installed', e))
-  }, [active, installed.data, refresh, succeed, t])
+  // Startup and game changes are read-only. Changes to a catalog's install
+  // instructions must never reapply a mod without the player's involvement.
 
   // The "before your first mod" notice is gone (owner's decision); kept as a pass-through.
   const withSafety = useCallback((then: () => void) => then(), [])
@@ -127,7 +108,7 @@ export function FlowProvider({ children }: { children: ReactNode }) {
         }
         const notes: string[] = []
         for (const w of p.warnings) {
-          if (w.kind === 'untested') notes.push(t('dialogs.untestedText', { mod: w.name }))
+
           if (w.kind === 'likely') notes.push(t('dialogs.likelyText', { mod: w.name, via: w.via }))
           if (w.kind === 'made_for') notes.push(t('dialogs.madeForText', { mod: w.name, builds: w.builds.join(', ') }))
           if (w.kind === 'foreign_file') notes.push(t('dialogs.foreignText'))
@@ -154,7 +135,7 @@ export function FlowProvider({ children }: { children: ReactNode }) {
           }
           if (r) succeed(t('dialogs.successTitle'), r, notes, Object.fromEntries(p.steps.map((s) => [s.key, s.name])))
         }
-        // Each question is asked in turn: conflict, then not-checked, then helper programs.
+        // Each question is asked in turn: conflict, then source, then helper programs.
         const askDeps = (disableFirst: string[]) => {
           const deps = toDo.filter((s) => s.dependency)
           if (deps.length === 0 && hostLines.length === 0) return void apply(disableFirst)
@@ -174,14 +155,14 @@ export function FlowProvider({ children }: { children: ReactNode }) {
             then: () => void apply(disableFirst),
           })
         }
-        const askUnverified = (disableFirst: string[]) => {
+        const confirmSource = (disableFirst: string[]) => {
           const unv = p.warnings.filter((w) => w.kind === 'unverified')
           if (unv.length === 0) return askDeps(disableFirst)
           setStep({
             kind: 'confirm',
-            title: t('dialogs.unverifiedTitle'),
-            text: unv.map((w) => t('dialogs.unverifiedText', { mod: w.name, source: w.kind === 'unverified' ? w.source : '' })),
-            yes: t('dialogs.unverifiedYes'),
+            title: t('dialogs.sourceTitle'),
+            text: unv.map((w) => t('dialogs.sourceText', { mod: w.name, source: w.kind === 'unverified' ? w.source : '' })),
+            yes: t('dialogs.sourceYes'),
             then: () => askDeps(disableFirst),
           })
         }
@@ -193,13 +174,13 @@ export function FlowProvider({ children }: { children: ReactNode }) {
             b: { key: c.other_key, name: c.other_name },
             pick: (key) => {
               if (key === c.other_key) return close()
-              askUnverified(p.conflicts.map((x) => x.other_key))
+              confirmSource(p.conflicts.map((x) => x.other_key))
             },
           })
           return
         }
         if (toDo.length === 0) return close()
-        askUnverified([])
+        confirmSource([])
       }
       go()
     },

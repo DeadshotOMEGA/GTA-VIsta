@@ -24,7 +24,7 @@ fn unreadable() -> Error {
 
 /// Resolve junctions and aliases even for a mods directory that has not yet been created.
 /// Comparing Path components keeps e.g. Games/Game2 distinct from Games/Game.
-fn path_key(path: &Path) -> Result<PathBuf> {
+pub(crate) fn path_key(path: &Path) -> Result<PathBuf> {
     let absolute = normalize(&std::path::absolute(path).map_err(|_| unreadable())?);
     for parent in absolute.ancestors() {
         match fs::canonicalize(parent) {
@@ -40,7 +40,7 @@ fn path_key(path: &Path) -> Result<PathBuf> {
     Ok(PathBuf::from(absolute.to_string_lossy().to_lowercase()))
 }
 
-fn overlaps(a: &Path, b: &Path) -> bool {
+pub(crate) fn overlaps(a: &Path, b: &Path) -> bool {
     a.starts_with(b) || b.starts_with(a)
 }
 

@@ -59,6 +59,41 @@ fn run(args: &[&str], cwd: &Path) -> (bool, String) {
 }
 
 #[test]
+fn reviewed_rules_pass_through_the_index_without_adding_mods() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path();
+    registry(root);
+    let mut builds: serde_json::Value = serde_json::from_str(aviary_core::DEFAULT_BUILDS).unwrap();
+    builds["framework_rules"] = serde_json::json!({
+        "revision": 1,
+        "frameworks": [{
+            "id": "vise", "name": "VISE", "files": ["vise_core.dll"],
+            "sources": ["https://github.com/letilav0/VISE"], "requires": []
+        }],
+        "mods": [{
+            "id": "vanity", "name": "VanIty", "files": ["VanIty.asi"],
+            "sources": ["https://github.com/properrrr/VanIty"],
+            "requires": [{"any_of": ["vise"], "optional": false}]
+        }]
+    });
+    let path = root.join("builds.json");
+    fs::write(&path, builds.to_string()).unwrap();
+    for command in ["validate", "build-index"] {
+        let (ok, out) = run(&[command, "."], root);
+        assert!(ok, "{out}");
+    }
+    let built: serde_json::Value =
+        serde_json::from_slice(&fs::read(root.join("dist/index.json")).unwrap()).unwrap();
+    assert_eq!(built["framework_rules"], builds["framework_rules"]);
+    assert_eq!(built["mods"], serde_json::json!([]));
+    builds["framework_rules"]["mods"][0]["requires"][0]["any_of"][0] = "typo".into();
+    fs::write(&path, builds.to_string()).unwrap();
+    for command in ["validate", "build-index"] {
+        assert!(!run(&[command, "."], root).0);
+    }
+}
+
+#[test]
 fn invalid_entries_are_rejected_with_clear_messages() {
     let t = tempfile::tempdir().unwrap();
     let r = t.path();

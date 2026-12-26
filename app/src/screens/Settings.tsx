@@ -1,13 +1,23 @@
+import { GameLocations } from '../components/GameLocations'
+import { Compare, CopyPath } from '../components/Recovery'
+import { PortWatch } from '../components/PortWatch'
+import { catalogStatus } from '../availability'
 import { useState } from 'react'
+import {BindingBackups} from '../components/BindingTools'
 import { useTranslation } from 'react-i18next'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { api, toUiError, type Boot, type SourceView, type UiError } from '../api'
+import { open } from '@tauri-apps/plugin-dialog'
+import { CircleAlert, FolderOpen, RefreshCw } from 'lucide-react'
+import { api, sourceDisplay, sourceError, toUiError, type Boot, type SourceView, type UiError, type StorageFolder, type StorageInfo } from '../api'
 import wordmark from '../assets/brand/wordmark.png'
 import { ErrorBox } from '../components/ErrorBox'
 import { Toggle } from '../components/Toggle'
 import { Dialog } from '../components/Dialog'
-import { keys } from '../hooks/data'
-import { setLanguage, resolveLanguage } from '../i18n'
+import { RepositoryButton } from '../components/RepositoryButton'
+import { keys, useCatalog, useSources } from '../hooks/data'
+import { SourceHistory,LinkSource } from '../components/SourceReview'
+import { useSourceRefresh } from '../hooks/sourceRefresh'
+import { ApiUsage } from '../components/ApiUsage'
 
 function bytes(n: number, lang: string): string {
   const units = ['B', 'KB', 'MB', 'GB']
@@ -20,15 +30,18 @@ function bytes(n: number, lang: string): string {
   return `${v.toLocaleString(lang, { maximumFractionDigits: i ? 1 : 0 })} ${units[i]}`
 }
 
-export function Settings({ boot, onAddGame }: { boot: Boot; onAddGame: () => void }) {
+export function Settings({ boot, onAddGame, onOpen, frameworks }: { boot: Boot; onOpen: (key: string) => void; frameworks: () => void; onAddGame: () => void }) {
   const { t, i18n } = useTranslation()
   const qc = useQueryClient()
   const setBoot = (b: Boot) => {
     qc.setQueryData(keys.boot, b)
     void qc.invalidateQueries({ queryKey: keys.installed })
+    void qc.invalidateQueries({ queryKey: keys.frameworks })
     void qc.invalidateQueries({ queryKey: keys.catalog })
   }
   const [error, setError] = useState<UiError | null>(null)
+  const selected = boot.installs.find(i => i.id === boot.active)
+  const release = boot.vodka_release
   const [confirmRemove, setConfirmRemove] = useState<string | null>(null)
   const guard = async (f: () => Promise<void>) => {
     setError(null)
@@ -46,6 +59,14 @@ export function Settings({ boot, onAddGame }: { boot: Boot; onAddGame: () => voi
 
       <section className="panel">
         <h2>{t('settings.games')}</h2>
+        {release && selected?.build_id === 'vodka' && selected.exe.toLowerCase() !== release.exe.toLowerCase() &&
+          <section className="recovery-box">
+            <strong>Americas Launcher · {release.label} {release.version}</strong>
+            <span className="path">{release.exe}</span>
+            <span>{i18n.language === 'nl' ? 'Selecteer deze runner en vergelijk de profielen. Je bestaande bestanden blijven staan.' : 'Use this runner and compare profiles. Your current files will stay in place.'}</span>
+            <button className="btn-secondary small use-release" type="button" onClick={() => void guard(async () => setBoot(await api.selectRelease(selected.id, release.exe)))}>
+              {i18n.language === 'nl' ? 'Deze runner gebruiken' : 'Use this runner'}</button>
+          </section>}
         <ul className="mod-list">
           {boot.installs.map((i) => (
             <li key={i.id} className="mod-row">
@@ -96,27 +117,13 @@ export function Settings({ boot, onAddGame }: { boot: Boot; onAddGame: () => voi
         </Dialog>
       </section>
 
+      {boot.preview_22 && boot.active && <>
+        <Compare key={'compare-' + boot.active} boot={boot} onOpen={onOpen} frameworks={frameworks} />
+        <GameLocations key={boot.active} installId={boot.active} add={onAddGame} />
+      </>}
       <section className="panel">
         <h2>{t('settings.appearance')}</h2>
         <div className="two-col">
-        <label>
-          <span>{t('settings.language')}</span>
-          <select
-            className="select"
-            value={boot.language ?? ''}
-            onChange={(e) =>
-              void guard(async () => {
-                const v = e.target.value || null
-                setLanguage(resolveLanguage(v))
-                setBoot(await api.setPrefs({ language: v }))
-              })
-            }
-          >
-            <option value="">{t('settings.languageSystem')}</option>
-            <option value="nl">Nederlands</option>
-            <option value="en">English</option>
-          </select>
-        </label>
         <label>
           <span>{t('settings.theme')}</span>
           <select
@@ -137,7 +144,8 @@ export function Settings({ boot, onAddGame }: { boot: Boot; onAddGame: () => voi
       </section>
 
       <Sources />
-      <Storage lang={i18n.language} />
+      <ApiUsage />
+      <Storage lang={i18n.language} boot={boot} />
 
       <section className="panel">
         <h2>{t('settings.help')}</h2>
@@ -161,16 +169,20 @@ export function Settings({ boot, onAddGame }: { boot: Boot; onAddGame: () => voi
 export function Sources({ onAdded }: { onAdded?: () => void }) {
   const { t } = useTranslation()
   const qc = useQueryClient()
-  const sources = useQuery({ queryKey: keys.sources, queryFn: api.sources })
+  const sources = useSources()
+  const catalog = useCatalog(!onAdded)
+  const refresh = useSourceRefresh(catalog.data)
   const [url, setUrl] = useState('')
   const [key, setKey] = useState('')
   const [error, setError] = useState<UiError | null>(null)
   const [busy, setBusy] = useState(false)
   const set = (s: SourceView[]) => {
     qc.setQueryData(keys.sources, s)
+    void qc.invalidateQueries({ queryKey: keys.frameworks })
     void qc.invalidateQueries({ queryKey: keys.catalog })
   }
-  const isList = url.trim().endsWith('.json')
+  const watch = /^https:\/\/portwatch-vi\.xyz\/mods\/?#/i.test(url.trim())
+  const isList = sourceDisplay(url.trim()).toLowerCase().endsWith('.json')
   const add = async () => {
     setBusy(true)
     setError(null)
@@ -180,70 +192,150 @@ export function Sources({ onAdded }: { onAdded?: () => void }) {
       setKey('')
       onAdded?.()
     } catch (e) {
-      setError(toUiError(e))
+      setError(sourceError(e))
     } finally {
       setBusy(false)
     }
   }
   const label = (s: SourceView) =>
-    ({ official: t('settings.sourceOfficial'), github: t('settings.sourceGithub'), registry: t('settings.sourceList'), registry_signed: t('settings.sourceListSigned') })[s.kind]
+    ({
+      official: t('settings.sourceOfficial'),
+      github: t('settings.sourceGithub'),
+      gitea: t('settings.sourceGitea'),
+      registry: t('settings.sourceList'),
+      registry_signed: t('settings.sourceListSigned'),
+    })[s.kind]
 
   return (
     <section className={onAdded ? 'source-dialog' : 'panel'}>
-      {!onAdded && <h2>{t('settings.sources')}</h2>}
+      {!onAdded && <>
+        <h2>{t('settings.sources')}</h2>
+        <div className="catalog-check">
+          <strong>{catalog.isPending ? t('common.loading') : t('discover.' + (catalog.data ? catalogStatus(catalog.data) : 'unavailable'))}</strong>
+          <span>{t('preview.official')}</span>
+        </div>
+      </>}
       <p className="muted">{t('settings.sourcesHelp')}</p>
-      <ul className="mod-list">
-        {!onAdded && (sources.data ?? []).map((s) => (
-          <li key={s.id} className={s.enabled ? 'mod-row' : 'mod-row off'}>
+      <p className="muted small">PortWatch · https://portwatch-vi.xyz/mods/#extendedshops</p>
+      <ul className="mod-list source-rows">
+        {!onAdded && (sources.data ?? []).map((s) => {
+          const source = refresh.status(s.id, s.kind)
+          const refreshLabel = t('usage.refresh', { name: sourceDisplay(s.name) })
+          return <li key={s.id} className={s.enabled ? 'mod-row' : 'mod-row off'}>
             <Toggle
               checked={s.enabled}
-              label={s.name}
+              label={sourceDisplay(s.name)}
               disabled={!s.removable}
-              onChange={(on) => void api.setSource(s.id, on).then(set).catch((e) => setError(toUiError(e)))}
+              onChange={(on) => void api.setSource(s.id, on).then(set).catch((e) => setError(sourceError(e)))}
             />
             <div className="mod-row-main static">
-              <strong>{s.name}</strong>
+              <strong>{sourceDisplay(s.name)}</strong>
               <span className="muted small">
-                {label(s)} · {s.detail}
+                {label(s)} · {sourceDisplay(s.detail)}
               </span>
+              {s.enabled&&s.project&&source.problem&&<LinkSource source={s}/>}
+              {s.enabled && <span className={source.cached || source.queued ? 'warn-text small' : 'muted small'}>{source.info}</span>}
             </div>
+            {s.enabled && (
+              <button type="button" className="btn-icon" title={refreshLabel} aria-label={refreshLabel}
+                disabled={refresh.busy !== null || source.blocked} onClick={() => void refresh.retry(s.id)}>
+                <RefreshCw size={16} className={refresh.busy === s.id ? 'spin' : undefined} />
+              </button>
+            )}
+            {(s.kind === 'github' || s.kind === 'gitea') && s.project && (
+              <RepositoryButton primary={s.project} compact />
+            )}
             {s.removable && (
-              <button type="button" className="btn-link danger" onClick={() => void api.setSource(s.id, null, true).then(set).catch((e) => setError(toUiError(e)))}>
+              <button type="button" className="btn-link danger" onClick={() => void api.setSource(s.id, null, true).then(set).catch((e) => setError(sourceError(e)))}>
                 {t('common.remove')}
               </button>
             )}
+            {s.enabled && source.message && (
+              <span className="source-issue warn-text small"><CircleAlert size={14} />{source.message}</span>
+            )}
           </li>
-        ))}
+        })}
       </ul>
-      {sources.isError && <ErrorBox error={toUiError(sources.error)} compact />}
+      {!onAdded&&<SourceHistory sources={sources.data??[]} refresh={refresh}/>}
+      {sources.isError && <ErrorBox error={sourceError(sources.error)} compact />}
+      {refresh.error && <ErrorBox error={refresh.error} compact />}
       <form
         className="row add-source"
         onSubmit={(e) => {
           e.preventDefault()
-          if (url.trim()) void add()
+          if (url.trim() && !watch) void add()
         }}
       >
         <input type="url" autoFocus={!!onAdded} className="search" placeholder={t('settings.addSourcePlaceholder')} aria-label={t('settings.sources')} value={url} onChange={(e) => setUrl(e.target.value)} />
         {isList && <input className="search" placeholder={t('settings.sourceKey')} aria-label={t('settings.sourceKey')} value={key} onChange={(e) => setKey(e.target.value)} />}
-        <button type="submit" className="btn-primary" disabled={busy || !url.trim()}>
+        {!watch && <button type="submit" className="btn-primary" disabled={busy || !url.trim()}>
           {t('settings.addSource')}
-        </button>
+        </button>}
       </form>
+      {watch && <PortWatch source={url.trim()} key={url} done={() => { setUrl(''); onAdded?.() }} />}
       {error && <ErrorBox error={error} compact />}
     </section>
   )
 }
 
-function Storage({ lang }: { lang: string }) {
+function Storage({ lang, boot }: { lang: string; boot: Boot }) {
   const { t } = useTranslation()
   const qc = useQueryClient()
   const storage = useQuery({ queryKey: keys.storage, queryFn: api.storage })
+  const [error, setError] = useState('')
+  const [busy, setBusy] = useState(false)
+  const run = async (action: () => Promise<StorageInfo | void>) => {
+    setBusy(true)
+    setError('')
+    try {
+      const next = await action()
+      if (next) qc.setQueryData(keys.storage, next)
+    } catch (e) {
+      setError(toUiError(e).detail)
+    } finally {
+      setBusy(false)
+    }
+  }
+  const choose = (folder: StorageFolder) => run(async () => {
+    const path = await open({ directory: true, multiple: false, title: t('settings.' + folder) })
+    if (path) return api.setStorage(folder, path)
+  })
   return (
     <section className="panel">
       <h2>{t('settings.storage')}</h2>
+      <p className="muted small">{t('settings.storageHelp')}</p>
+      <BindingBackups/>
+      <div className="storage-folder auto-stage">
+        <div><strong>{t('preview.auto')}</strong><p className="muted small">{t('preview.autoHelp')}</p></div>
+        <Toggle label={t('preview.auto')} checked={boot.auto_stage_downloads !== false} disabled={busy}
+          onChange={value => void run(async () => {
+            const b = await api.setPrefs({ auto_stage_downloads: value })
+            qc.setQueryData<Boot>(keys.boot, old => old && { ...old, auto_stage_downloads: b.auto_stage_downloads })
+          })} />
+      </div>
+      {storage.isError && <ErrorBox error={toUiError(storage.error)} compact action={() => void storage.refetch()} />}
+      {(boot.preview_22 ? ['downloads', 'staging', 'applications'] as const : ['downloads', 'staging'] as const).map(folder => (
+        <div className="storage-folder" key={folder}>
+          <div>
+            <strong>{t('settings.' + folder)}</strong>
+            <span className="path">{storage.data?.[folder] ?? t('common.loading')}</span>
+          </div>
+          <div className="row">
+            {storage.data?.[folder] && <CopyPath path={storage.data[folder]} />}
+            <button type="button" className="btn-icon" title={t('settings.openFolder', { name: t('settings.' + folder) })}
+              aria-label={t('settings.openFolder', { name: t('settings.' + folder) })} disabled={busy || !storage.data}
+              onClick={() => void run(() => api.openStorage(folder))}><FolderOpen size={18} /></button>
+            <button type="button" className="btn-secondary small" disabled={busy}
+              onClick={() => void choose(folder)}>{t('settings.chooseFolder')}</button>
+            <button type="button" className="btn-link small" disabled={busy}
+              onClick={() => void run(() => api.setStorage(folder, null))}>{t('settings.defaultFolder')}</button>
+          </div>
+        </div>
+      ))}
+      {error && <p className="danger" role="alert">{error}</p>}
       <div className="row">
         <span>{t('settings.storageText', { size: bytes(storage.data?.library_bytes ?? 0, lang) })}</span>
-        <button type="button" className="btn-secondary small" onClick={() => void api.cleanUp().then((s) => qc.setQueryData(keys.storage, s))}>
+        <button type="button" className="btn-secondary small" disabled={busy} onClick={() => void run(api.cleanUp)}>
           {t('settings.cleanUp')}
         </button>
       </div>

@@ -1,0 +1,34 @@
+.location-row, .recovery-actions, .compare-panel h2, .recovery-group summary {
+  display: flex; gap: 8px; align-items: center; flex-wrap: wrap;
+}
+.location-row { padding: 12px 0; border-top: 1px solid var(--border); gap: 14px; }
+.location-row > div:first-child { flex: 1 1 280px; min-width: 0; }
+.location-row small { margin-inline-start: 12px; }
+.location-row .path, .recovery-box .path, .comparison-result .path { display: block; white-space: normal; overflow-wrap: anywhere; margin: 4px 0; }
+.location-row .btn-link { display: block; margin-top: 6px; text-align: start; overflow-wrap: anywhere; color: var(--accent-text); }
+.game-card .open-launcher { justify-content: center; width: 100%; margin-block: 4px; }
+.recovery-box { min-width: 0; padding: 14px; display: grid; gap: 9px; margin-block: 10px; border-radius: 12px; font-size: 13px; overflow-wrap: anywhere;
+  border: 1px solid var(--accent-glow); background: var(--accent-soft); color: var(--text-2); }
+.recovery-box strong { color: var(--text); }
+.recovery-box p { margin: 0; }
+.recovery-box .pre { white-space: pre-wrap; margin-top: 8px; }
+.recovery-box button, .recovery-box input { max-width: 100%; }
+.recovery-box label { cursor: pointer; }
+.review-duplicates { background: color-mix(in srgb, var(--warning) 8%, transparent); border-color: var(--warning); }
+.review-duplicates strong { color: var(--warning); }
+.watch-box { grid-template-columns: minmax(0, 1fr); align-self: start; }
+.watch-images { display: grid; gap: 5px; grid-template-columns: repeat(auto-fill,minmax(min(138px,100%), 1fr)); }
+.watch-images img { width: 100%; height: 96px; object-fit: contain; border-radius: 8px; background: var(--surface-1); }
+.watch-images:empty { display: none; }
+.recovery-actions select { max-width: 100%; flex: 1; min-width: 140px; padding: 8px 10px; font: inherit; font-size: 13px; color: var(--text); border: 1px solid var(--border-strong); border-radius: 8px; background: var(--surface-1); }
+.recovery-actions select:focus-visible { outline: 2px solid var(--accent); }
+.comparison-result { padding-top: 8px; }
+.comparison-result h3 { margin: 16px 0 6px; font-size: 14px; color: var(--text-2); }
+.recovery-group { border-bottom: 1px solid var(--border); padding: 10px 0; font-size: 13px; }
+.recovery-group summary { cursor: pointer; overflow-wrap: anywhere; }
+.recovery-group summary::before { content: '›'; color: var(--text-3); }
+.recovery-group[open] summary::before { transform: rotate(90deg); }
+.recovery-group [data-status] { margin-left: auto; color: var(--warning); }
+.recovery-group [data-status="present"] { color: var(--accent-text); }
+.recovery-group [data-status="link"] { color: var(--info); }
+#game-locations { scroll-margin-top: 16px; }

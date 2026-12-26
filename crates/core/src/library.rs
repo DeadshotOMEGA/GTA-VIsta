@@ -150,7 +150,7 @@ pub fn ensure(
 
 /// Downloads a release asset; when the direct link fails (some networks block GitHub's download host), asks
 /// the GitHub API for the same asset.
-fn download_with_fallback(
+pub(crate) fn download_with_fallback(
     http: &dyn Http,
     url: &str,
     dest: &Path,
@@ -159,9 +159,9 @@ fn download_with_fallback(
 ) -> Result<()> {
     match http.download(url, &[], dest, max, progress) {
         Ok(()) => Ok(()),
-        Err(Error::Network(first)) => {
-            let Some(api) = github_api_asset_url(http, url) else {
-                return Err(Error::Network(first));
+        Err(first) if matches!(first.kind(), "network" | "timeout" | "server") => {
+            let Some(api) = github_api_asset_url(http, url)? else {
+                return Err(first);
             };
             tracing::warn!("direct download failed ({first}); trying the GitHub API");
             http.download(
@@ -177,26 +177,29 @@ fn download_with_fallback(
 }
 
 /// `https://github.com/o/r/releases/download/<tag>/<name>` → `https://api.github.com/repos/o/r/releases/assets/<id>`.
-fn github_api_asset_url(http: &dyn Http, url: &str) -> Option<String> {
-    let rest = url.strip_prefix("https://github.com/")?;
+fn github_api_asset_url(http: &dyn Http, url: &str) -> Result<Option<String>> {
+    let Some(rest) = url.strip_prefix("https://github.com/") else {
+        return Ok(None);
+    };
     let parts: Vec<&str> = rest.splitn(6, '/').collect();
     if parts.len() != 6 || parts[2] != "releases" || parts[3] != "download" {
-        return None;
+        return Ok(None);
     }
     let (owner, repo, tag, name) = (parts[0], parts[1], parts[4], parts[5]);
     let api = format!("https://api.github.com/repos/{owner}/{repo}/releases/tags/{tag}");
-    let crate::net::Fetched::Body { bytes, .. } = http
-        .get(&api, &[("Accept", "application/vnd.github+json")], None)
-        .ok()?
+    let crate::net::Fetched::Body { bytes, .. } =
+        http.get(&api, &[("Accept", "application/vnd.github+json")], None)?
     else {
-        return None;
+        return Err(Error::invalid_response(&api));
     };
-    let rel: crate::catalog::GhRelease = serde_json::from_slice(&bytes).ok()?;
-    let asset = rel.assets.iter().find(|a| a.name == name)?;
-    Some(format!(
-        "https://api.github.com/repos/{owner}/{repo}/releases/assets/{}",
-        asset.id
-    ))
+    let rel: crate::catalog::GhRelease =
+        serde_json::from_slice(&bytes).map_err(|_| Error::invalid_response(&api))?;
+    Ok(rel.assets.iter().find(|a| a.name == name).map(|asset| {
+        format!(
+            "https://api.github.com/repos/{owner}/{repo}/releases/assets/{}",
+            asset.id
+        )
+    }))
 }
 
 /// Keeps the newest `keep` versions of a mod (plus `in_use`) and removes the rest.

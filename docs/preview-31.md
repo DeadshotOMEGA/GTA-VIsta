@@ -6,7 +6,7 @@ Extract the complete portable ZIP and run **gtavista.exe**, or use the unsigned 
 
 ## Find what needs attention
 
-Open **Mod Library → Needs Review**. Projects appear once, even with several issues, and can also appear under Installed. The default order puts safety and build problems first, then missing requirements or duplicate plugins, uncertain versions, and source issues. Installed projects with incompatible builds appear here even if hidden elsewhere. Choose another sort when helpful. Key conflicts stay in [Key Bindings](preview-30.md).
+Open **Mod Library → Needs Review**. Projects appear once, even with several issues, and can also appear under Installed. The default order puts safety and build problems first, then missing requirements or duplicate plugins, uncertain versions, and source issues. Installed projects with incompatible builds appear here even if hidden elsewhere. Choose another sort when helpful. Key conflicts stay in [Key Bindings](https://github.com/DeadshotOMEGA/GTA-VIsta/blob/49d26447e87db59f2539a428a1202c423e60d4eb/docs/preview-30.md).
 
 ![Review queue with project and source totals](preview-31-library.png)
 

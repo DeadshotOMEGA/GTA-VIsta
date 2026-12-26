@@ -1,6 +1,6 @@
 # Key Bindings · Preview 30
 
-**Approved design · 38 decisions across five rounds** · [Issue #2](https://github.com/DeadshotOMEGA/GTA-VIsta/issues/2) · [Preview 30 guide](preview-30.md) · [Preview 28 guide](preview-28.md) · [Glossary](../GLOSSARY.md)
+**Approved design · 38 decisions across five rounds** · [Issue #2](https://github.com/DeadshotOMEGA/GTA-VIsta/issues/2) · [Preview 30 guide](https://github.com/DeadshotOMEGA/GTA-VIsta/blob/49d26447e87db59f2539a428a1202c423e60d4eb/docs/preview-30.md) · [Preview 28 guide](https://github.com/DeadshotOMEGA/GTA-VIsta/blob/49d26447e87db59f2539a428a1202c423e60d4eb/docs/preview-28.md) · [Glossary](../GLOSSARY.md)
 
 Preview 28 introduced local discovery and per-game conflict reviews. Preview 30 added safe rebinding, a way to record shortcuts discovered while playing and an on-demand README search for one project. [Preview 31](project-review-design.md) focuses on project review. Wider keyboard support, broader repository discovery, linked application settings and staging warnings are planned for Preview 32.
 

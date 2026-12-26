@@ -18,17 +18,17 @@ In **Settings → API Usage**, connect a public-only GitHub token or sign in wit
 
 Open **Mod Library → Needs Review** to see projects and sources that need attention. Select an issue count to inspect the installed files, compare the release, or record a decision. Dismiss individual source notifications with **×** and restore them in **Settings → Mod sources**.
 
-## [Key Bindings in Preview 30](docs/preview-30.md)
+## [Key Bindings in Preview 30](https://github.com/DeadshotOMEGA/GTA-VIsta/blob/49d26447e87db59f2539a428a1202c423e60d4eb/docs/preview-30.md)
 
 Open **Key Bindings** and select a function key. **Add Binding** records an observation for your current game, even if the mod is unknown. In **Project Details → Current Installation**, **Search README** looks for documented shortcuts in one repository. Select the findings you want to keep. Both actions leave your mod files alone.
 
-For supported settings, choose **Edit in VIsta → Preview change** to see the exact change and any overlaps before saving. **Settings → Storage → Key binding backups** has the original configuration and recent copies. You can also export a printable HTML reference, a CSV spreadsheet or a JSON backup. See the [walkthrough and recovery guide](docs/preview-30.md) for supported formats and limits.
+For supported settings, choose **Edit in VIsta → Preview change** to see the exact change and any overlaps before saving. **Settings → Storage → Key binding backups** has the original configuration and recent copies. You can also export a printable HTML reference, a CSV spreadsheet or a JSON backup. See the [walkthrough and recovery guide](https://github.com/DeadshotOMEGA/GTA-VIsta/blob/49d26447e87db59f2539a428a1202c423e60d4eb/docs/preview-30.md) for supported formats and limits.
 
 ## Project Details in Preview 29
 
 Open a Mod Library card and use **Overview**, **Guide**, **Installation** or **Source** in the drawer. Choose a target version in **Install & Update Guide**. The action buttons, release notes, folder shortcuts and tracking use that selection. **Current Installation** still shows what VIsta found for the active game. The library card keeps the latest target.
 
-See the [Preview 29 guide and screenshots](docs/preview-29.md) for version comparisons, installation types, README checks, author warnings, shared components and portable applications.
+See the [Preview 29 guide and screenshots](https://github.com/DeadshotOMEGA/GTA-VIsta/blob/49d26447e87db59f2539a428a1202c423e60d4eb/docs/preview-29.md) for version comparisons, installation types, README checks, author warnings, shared components and portable applications.
 
 ## Key Bindings in Preview 28
 
@@ -36,7 +36,7 @@ Open **Key Bindings** below **Mod Files** to inspect **F1–F12** for the active
 
 The badge counts unresolved keys. **Keep both** or **Keep all** records your decision for that game and evidence. Choose **Reviewed → Reopen** to bring the warning back. Changes to the participating files can also reopen it. Scanning works offline and leaves controls unchanged. Preview 30 distinguishes **Editable**, **Configure in mod** and **Read-only**. Compiled or dynamic shortcuts may be invisible, so **Available** means no known assignment in the scanned files.
 
-See the [Preview 28 guide and screenshots](docs/preview-28.md) for the F10 walkthrough, scan limits and recovery steps.
+See the [Preview 28 guide and screenshots](https://github.com/DeadshotOMEGA/GTA-VIsta/blob/49d26447e87db59f2539a428a1202c423e60d4eb/docs/preview-28.md) for the F10 walkthrough, scan limits and recovery steps.
 
 ## Mod Library filters in Preview 27
 
@@ -46,45 +46,45 @@ The [status filters](#library-filters) now count each mod at its furthest step. 
 
 **Download** and **Import ZIP** in Mod Library now accept ZIP files up to **512 MiB**. A file inside a ZIP that exceeds 250 MiB still needs permission to extract. If a release exceeds the transfer limit, VIsta shows the limit in the dialog.
 
-## [Mod Library colours in Preview 25](docs/preview-25-status.png)
+## [Mod Library colours in Preview 25](https://github.com/DeadshotOMEGA/GTA-VIsta/blob/49d26447e87db59f2539a428a1202c423e60d4eb/docs/preview-25-status.png)
 
 **Staged** is gold in both themes. **Downloaded** is blue, **Installed** and **Up to date** are green, and updates stay orange even when the new version is staged. The library card check marks on Download and Stage use their matching colours. In the project drawer, purple identifies the staged step and installer-managed components.
 
-## [Import a ZIP in Preview 24](docs/preview-24.md)
+## [Import a ZIP in Preview 24](https://github.com/DeadshotOMEGA/GTA-VIsta/blob/49d26447e87db59f2539a428a1202c423e60d4eb/docs/preview-24.md)
 
-Already downloaded the author's ZIP? Open the project in **Mod Library**, select the matching release and choose [Import ZIP](docs/preview-24-import.png). **Move** transfers it into VIsta Downloads after verification. **Copy** also keeps the original. VIsta follows your automatic staging preference. You can also [import a supported framework ZIP](docs/preview-24-framework.png) using cached release information.
+Already downloaded the author's ZIP? Open the project in **Mod Library**, select the matching release and choose [Import ZIP](https://github.com/DeadshotOMEGA/GTA-VIsta/blob/49d26447e87db59f2539a428a1202c423e60d4eb/docs/preview-24-import.png). **Move** transfers it into VIsta Downloads after verification. **Copy** also keeps the original. VIsta follows your automatic staging preference. You can also [import a supported framework ZIP](https://github.com/DeadshotOMEGA/GTA-VIsta/blob/49d26447e87db59f2539a428a1202c423e60d4eb/docs/preview-24-framework.png) using cached release information.
 
-## [Portable applications in Preview 23](docs/preview-23.md)
+## [Portable applications in Preview 23](https://github.com/DeadshotOMEGA/GTA-VIsta/blob/49d26447e87db59f2539a428a1202c423e60d4eb/docs/preview-23.md)
 
-Open a project in **Mod Library** and choose **Portable application** or **Portable application with game plugins**. [Link an existing folder](docs/preview-23-app.png) or prepare a permanent copy from Staging. **Installations** gives you shortcuts to launch and inspect it.
+Open a project in **Mod Library** and choose **Portable application** or **Portable application with game plugins**. [Link an existing folder](https://github.com/DeadshotOMEGA/GTA-VIsta/blob/49d26447e87db59f2539a428a1202c423e60d4eb/docs/preview-23-app.png) or prepare a permanent copy from Staging. **Installations** gives you shortcuts to launch and inspect it.
 
-- For **LootGoblin Tracker**, use **Application managed** for its own updater. Check the [game plugins](docs/preview-23-plugins.png) separately after updating.
-- **VIsta assisted** prepares a new folder, offers a [personal data review](docs/preview-23-data.png) and keeps the old copy for rollback. **Start alongside game** is off by default for each game.
-- **Frameworks** separates current files from [last launch evidence](docs/preview-23-double.png). If a removed duplicate returns, VIsta asks you to review it again.
+- For **LootGoblin Tracker**, use **Application managed** for its own updater. Check the [game plugins](https://github.com/DeadshotOMEGA/GTA-VIsta/blob/49d26447e87db59f2539a428a1202c423e60d4eb/docs/preview-23-plugins.png) separately after updating.
+- **VIsta assisted** prepares a new folder, offers a [personal data review](https://github.com/DeadshotOMEGA/GTA-VIsta/blob/49d26447e87db59f2539a428a1202c423e60d4eb/docs/preview-23-data.png) and keeps the old copy for rollback. **Start alongside game** is off by default for each game.
+- **Frameworks** separates current files from [last launch evidence](https://github.com/DeadshotOMEGA/GTA-VIsta/blob/49d26447e87db59f2539a428a1202c423e60d4eb/docs/preview-23-double.png). If a removed duplicate returns, VIsta asks you to review it again.
 - **Author** sorting now uses the author displayed on the library card, including optional PortWatch information.
 
-## [Recovery and setup in Preview 22](docs/preview-22.md)
+## [Recovery and setup in Preview 22](https://github.com/DeadshotOMEGA/GTA-VIsta/blob/49d26447e87db59f2539a428a1202c423e60d4eb/docs/preview-22.md)
 
-If Americas Launcher moved VODKA, keep the previous runner in VIsta. In **Settings**, select the new runner and [compare installations](docs/preview-22-compare.png). Reinstall missing loaders and mods manually, then rescan. Review exact matches to restore project links. VIsta keeps each runner’s files and history separate.
+If Americas Launcher moved VODKA, keep the previous runner in VIsta. In **Settings**, select the new runner and [compare installations](https://github.com/DeadshotOMEGA/GTA-VIsta/blob/49d26447e87db59f2539a428a1202c423e60d4eb/docs/preview-22-compare.png). Reinstall missing loaders and mods manually, then rescan. Review exact matches to restore project links. VIsta keeps each runner’s files and history separate.
 
-- [Game locations](docs/preview-22-locations.png) separates the launcher, runner, game, saves and loader folders. Confirm the executable before using **Open Launcher**. **Play** still follows the runner’s launch rules.
-- Paste a [PortWatch listing](docs/preview-22-portwatch.png) into **Add Source** or a project drawer. Confirm the repository before linking. The mod author’s source supplies downloads.
-- **Frameworks** identifies matching bundled runtimes. [Installation review](docs/preview-22-review.png) distinguishes new duplicate plugins from existing copies. Project-link repairs need your approval.
+- [Game locations](https://github.com/DeadshotOMEGA/GTA-VIsta/blob/49d26447e87db59f2539a428a1202c423e60d4eb/docs/preview-22-locations.png) separates the launcher, runner, game, saves and loader folders. Confirm the executable before using **Open Launcher**. **Play** still follows the runner’s launch rules.
+- Paste a [PortWatch listing](https://github.com/DeadshotOMEGA/GTA-VIsta/blob/49d26447e87db59f2539a428a1202c423e60d4eb/docs/preview-22-portwatch.png) into **Add Source** or a project drawer. Confirm the repository before linking. The mod author’s source supplies downloads.
+- **Frameworks** identifies matching bundled runtimes. [Installation review](https://github.com/DeadshotOMEGA/GTA-VIsta/blob/49d26447e87db59f2539a428a1202c423e60d4eb/docs/preview-22-review.png) distinguishes new duplicate plugins from existing copies. Project-link repairs need your approval.
 - **Settings → Storage → Applications** selects the parent folder for future permanent copies. Changing it leaves existing copies in place.
 
-## [Mod Library and shared inventory](docs/preview-21.md)
+## [Mod Library and shared inventory](https://github.com/DeadshotOMEGA/GTA-VIsta/blob/49d26447e87db59f2539a428a1202c423e60d4eb/docs/preview-21.md)
 
-Open **[Mod Library](docs/preview-21-library.png)** to browse your projects. Choose a sort order or collapse the sidebar next to the logo. VIsta remembers both choices. Click a card to open the [project drawer](docs/preview-29-overview.png), expand it for long guides, or press Escape to return to the grid. Choosing an older release affects only the drawer. The card keeps targeting the latest release.
+Open **[Mod Library](https://github.com/DeadshotOMEGA/GTA-VIsta/blob/49d26447e87db59f2539a428a1202c423e60d4eb/docs/preview-21-library.png)** to browse your projects. Choose a sort order or collapse the sidebar next to the logo. VIsta remembers both choices. Click a card to open the [project drawer](https://github.com/DeadshotOMEGA/GTA-VIsta/blob/49d26447e87db59f2539a428a1202c423e60d4eb/docs/preview-29-overview.png), expand it for long guides, or press Escape to return to the grid. Choosing an older release affects only the drawer. The card keeps targeting the latest release.
 
 - **Download** saves the release. To keep it zipped, turn off **Automatically stage after downloading** in **Settings → Storage**. The default is on.
 - **Stage** prepares a saved file offline. Checkmarks apply to the matching release and asset. If the archive is missing but its staged files are intact, you can still follow the guide.
-- **Install**, **Reinstall**, **Update**, **Downgrade** or **Review** opens the [manual guide](docs/preview-29-guide.png). Check the selected release, the author’s instructions and any loader warnings before you start tracking and run the installer or copy files yourself.
+- **Install**, **Reinstall**, **Update**, **Downgrade** or **Review** opens the [manual guide](https://github.com/DeadshotOMEGA/GTA-VIsta/blob/49d26447e87db59f2539a428a1202c423e60d4eb/docs/preview-29-guide.png). Check the selected release, the author’s instructions and any loader warnings before you start tracking and run the installer or copy files yourself.
 
-Open **Installations** for grouped projects and history, **[Mod Files](docs/preview-21-files.png)** for individual files and loader paths, and **Frameworks** for requirements and conflicts. Mod Lists is hidden pending review. Existing lists are preserved and list links are ignored.
+Open **Installations** for grouped projects and history, **[Mod Files](https://github.com/DeadshotOMEGA/GTA-VIsta/blob/49d26447e87db59f2539a428a1202c423e60d4eb/docs/preview-21-files.png)** for individual files and loader paths, and **Frameworks** for requirements and conflicts. Mod Lists is hidden pending review. Existing lists are preserved and list links are ignored.
 
 ### Reviewing duplicate plugins
 
-Choose **[Review conflict](docs/preview-21-compare.png)** to compare the paths, loaders, versions and SHA-256 hashes. **Keep both** saves a decision for the current game. Reopen it under **Reviewed conflicts** in Frameworks. A change to a file, path or loader makes the old decision inapplicable.
+Choose **[Review conflict](https://github.com/DeadshotOMEGA/GTA-VIsta/blob/49d26447e87db59f2539a428a1202c423e60d4eb/docs/preview-21-compare.png)** to compare the paths, loaders, versions and SHA-256 hashes. **Keep both** saves a decision for the current game. Reopen it under **Reviewed conflicts** in Frameworks. A change to a file, path or loader makes the old decision inapplicable.
 
 When VIsta can identify a redundant copy, close the game and confirm **Disable duplicate** to rename that one file with an `.off` suffix. Use its switch in **Mod Files** to restore it. Ambiguous matches and unsupported paths stay read-only in conflict review. **Eligible** describes what a loader could run. **Check incomplete** means VIsta could not inspect everything.
 
@@ -107,19 +107,19 @@ Before choosing a game, VIsta can check Downloads and Staging. If a local check 
 
 ## Local names and artwork
 
-Use the pencil on a [library card](docs/preview-21-library.png) or **Rename** in the drawer to give it a local display name. For example, rename `gta6-real-car-logos` to **Real Car Logos**. Search finds either name. Installations shows the new name and artwork on the matching project or download. In file view, the filename remains visible. An ambiguous repository match or a filename suggestion alone won’t assign an alias.
+Use the pencil on a [library card](https://github.com/DeadshotOMEGA/GTA-VIsta/blob/49d26447e87db59f2539a428a1202c423e60d4eb/docs/preview-21-library.png) or **Rename** in the drawer to give it a local display name. For example, rename `gta6-real-car-logos` to **Real Car Logos**. Search finds either name. Installations shows the new name and artwork on the matching project or download. In file view, the filename remains visible. An ambiguous repository match or a filename suggestion alone won’t assign an alias.
 
 Copy an image, open the project in Mod Library and choose **Paste image**. If automatic clipboard access is unavailable, press **Ctrl+V** in the open dialog. VIsta accepts PNG, JPEG and WebP images up to 32 MiB and 32 megapixels. In a web browser, choose **Copy image**.
 
 - **Fill** covers the card. Drag or use the arrow keys to position the image and adjust the zoom.
 - **Fit** keeps the whole image visible with a softened background.
-- **Save image** stores the [preview](docs/preview-19-crop.png) as a 1075 × 500 JPEG. **Reset image** restores the original cover or letter. **Rename → Reset name** restores the catalog name independently.
+- **Save image** stores the [preview](https://github.com/DeadshotOMEGA/GTA-VIsta/blob/49d26447e87db59f2539a428a1202c423e60d4eb/docs/preview-19-crop.png) as a 1075 × 500 JPEG. **Reset image** restores the original cover or letter. **Rename → Reset name** restores the catalog name independently.
 
 The display name and finished cover stay on this PC under `%LOCALAPPDATA%\GTAVista\appearance` (or the configured VIsta home). They follow the catalog key across refreshes and versions. VIsta leaves repository links, filenames, staging folders and installation records alone. The screenshots use example data.
 
 ## Approval for large files
 
-When any file in a download is larger than **250 MiB**, VIsta asks once per staging attempt. The [size prompt](docs/preview-18-staging.png) shows the largest file, the number over the threshold and total unpacked space. This works for any supported file type, including asset packs like `logos.pak` in Real Car Logos v1.9.
+When any file in a download is larger than **250 MiB**, VIsta asks once per staging attempt. The [size prompt](https://github.com/DeadshotOMEGA/GTA-VIsta/blob/49d26447e87db59f2539a428a1202c423e60d4eb/docs/preview-18-staging.png) shows the largest file, the number over the threshold and total unpacked space. This works for any supported file type, including asset packs like `logos.pak` in Real Car Logos v1.9.
 
 - **Stage once** rechecks the download and extracts it into a fresh folder. Approval expires after this attempt. VIsta runs no files during staging.
 - **Keep download** or Escape keeps the ZIP available for **Installations → Retry staging**. A retry asks again. An existing staged copy stays available if you decline to restage it. Opening an intact staged package does not trigger another prompt.
@@ -134,13 +134,13 @@ For Real Car Logos v1.9 the guide identifies `Installer.bat` as the preferred in
 
 To follow a new install, select **Track installation** on a staged mod in Mod Library or Installations, or choose **Installations → Track manual installation**. Start tracking first. Run the installer yourself or copy the files, wait for it to finish, then choose **Finish and review**. Review the selected files before saving. The separately verified VISE command in Frameworks also offers a review after it closes.
 
-[Read the installation tracking guide](docs/installation-tracking.md) · [Review a tracked install](docs/preview-16-review.png) · [View saved history](docs/preview-16-history.png)
+[Read the installation tracking guide](docs/installation-tracking.md) · [Review a tracked install](https://github.com/DeadshotOMEGA/GTA-VIsta/blob/49d26447e87db59f2539a428a1202c423e60d4eb/docs/preview-16-review.png) · [View saved history](https://github.com/DeadshotOMEGA/GTA-VIsta/blob/49d26447e87db59f2539a428a1202c423e60d4eb/docs/preview-16-history.png)
 
-![Installations while tracking a manual installation, using sample data](docs/preview-16-watch.png)
+![Installations while tracking a manual installation, using sample data](https://raw.githubusercontent.com/DeadshotOMEGA/GTA-VIsta/49d26447e87db59f2539a428a1202c423e60d4eb/docs/preview-16-watch.png)
 
 ## Staging and installation guides
 
-![Preview 29 update guide with example data](docs/preview-29-guide.png)
+![Preview 29 update guide with example data](https://raw.githubusercontent.com/DeadshotOMEGA/GTA-VIsta/49d26447e87db59f2539a428a1202c423e60d4eb/docs/preview-29-guide.png)
 
 **Mod Library** inspects the contents of intact packages tracked in Staging. The drawer shows a likely installer, loose mod files or a request to review an ambiguous layout. Open **Package contents** for the layout. Check inline warnings for inactive loaders, folder mismatches or potential duplicates. A path describes the extracted layout. Check the author's directions before copying files. VIsta never runs a file from this guide.
 
@@ -148,7 +148,7 @@ The inspection uses local filenames and recognized plugin interfaces, skips comm
 
 **Repository instructions** checks packaged guidance and release notes first. After a download or stage, VIsta can check the linked GitHub or GTA Hub README in the background when the local directions are incomplete. **Get instructions** or **Check README** uses the same 24-hour cache. The default branch may describe a different release. Check the original project page when instructions differ.
 
-[See a staged installer](docs/preview-15-guide.png) · [See loose files](docs/preview-15-manual.png) (sample data)
+[See a staged installer](https://github.com/DeadshotOMEGA/GTA-VIsta/blob/49d26447e87db59f2539a428a1202c423e60d4eb/docs/preview-15-guide.png) · [See loose files](https://github.com/DeadshotOMEGA/GTA-VIsta/blob/49d26447e87db59f2539a428a1202c423e60d4eb/docs/preview-15-manual.png) (sample data)
 
 **Frameworks** checks UiKit separately from Wardrobe Studio. It recognizes the reviewed UiKit 1.1.2 DLL by its SHA-256 hash and can use a current, unambiguous UiKit runtime log for other builds. Without reliable evidence, the minimum version remains unconfirmed. **Installations** keeps the package release on the project and shows the component version on the file row.
 
@@ -160,7 +160,7 @@ Open **Edit project**, check the listed files and choose a repository, installed
 
 A missing or replaced file stops VIsta from applying the shared settings. If an installer record confirms the new files, you can review them together after a rescan. Saving checks each listed file again. No installer runs and no game files change.
 
-[See project cards](docs/preview-14-project.png) · [See the project editor](docs/preview-14-editor.png) (sample data)
+[See project cards](https://github.com/DeadshotOMEGA/GTA-VIsta/blob/49d26447e87db59f2539a428a1202c423e60d4eb/docs/preview-14-project.png) · [See the project editor](https://github.com/DeadshotOMEGA/GTA-VIsta/blob/49d26447e87db59f2539a428a1202c423e60d4eb/docs/preview-14-editor.png) (sample data)
 
 ## Grouping installed files
 
@@ -172,7 +172,7 @@ An expanded card shows each file's location, enabled state, dependencies and lin
 
 ## Linking projects from added sources
 
-In **Installations**, open **Link project**, **Review** or **Edit link** on an installed file. Choose **Added sources** and filter by project, author or site. Click a repository or press Enter when one result remains. Check the URL, installed version and installer, then choose **Review link → Save link**. [See the picker with sample projects](docs/preview-12-link-sources.png).
+In **Installations**, open **Link project**, **Review** or **Edit link** on an installed file. Choose **Added sources** and filter by project, author or site. Click a repository or press Enter when one result remains. Check the URL, installed version and installer, then choose **Review link → Save link**. [See the picker with sample projects](https://github.com/DeadshotOMEGA/GTA-VIsta/blob/49d26447e87db59f2539a428a1202c423e60d4eb/docs/preview-12-link-sources.png).
 
 The picker reads your saved GitHub and GTA Hub repositories locally, even before their first successful refresh. Disabled repositories stay disabled. For an enabled custom registry, the picker lists supported project links from its cached catalog. Selecting a project preserves the installed version and applies any configured installer link. Saving a link leaves the mod files in place.
 
@@ -188,7 +188,7 @@ VIsta skips upgrade suggestions for pinned mods, conflicting game builds and ver
 
 Mod Library opens from saved data and checks only missing or expired sources in the background. Add or enable a repository to check that project alone. Choose **Settings → Sources** to refresh one project, or use the refresh button in **Mod Library** to check releases across enabled sources.
 
-**Settings → API Usage** shows the last reported GitHub Core, GitHub Search and GTA Hub limits. When a provider pauses requests, open **View API Usage** to see the retry time and pending checks. Existing links stay saved. VIsta never repeats a search, download or installation on a timer. See [how source checks work](docs/source-refresh.md) for recovery steps, cache lifetimes and troubleshooting.
+**Settings → API Usage** shows the last reported GitHub Core, GitHub Search and GTA Hub limits. When a provider pauses requests, open **View API Usage** to see the retry time and pending checks. Existing links stay saved. VIsta never repeats a search, download or installation on a timer. See [how source checks work](https://github.com/DeadshotOMEGA/GTA-VIsta/blob/49d26447e87db59f2539a428a1202c423e60d4eb/docs/source-refresh.md) for recovery steps, cache lifetimes and troubleshooting.
 
 ## Getting started
 
@@ -201,7 +201,7 @@ Use **Add Game** to choose a supported build. If you use aVIary too, keep the ga
 - **Frameworks** shows the selected game's environment, runtimes, dependency tree and compatibility issues. Its sidebar count includes warnings and errors. Select an issue to see the affected framework or open the file in Installations.
 - **Installations** matches existing files to a GitHub or GTA Hub project. It suggests links from enabled sources, local manifests, checksums and project links in a companion README. Use **Added sources** to select a saved project, paste a URL, or choose **Find a project** to send an editable search term to the selected site. **Check project** and **Check releases** request release metadata on demand.
 - **Mod Files** shows DLL, ASI and Luau paths, including nested ScriptHookVI plugins. Additional loader directories are scanned read-only. Only supported files have switches. Script libraries and examples stay out of active counts.
-- **Settings** manages builds, sources, [API usage and refreshes](docs/source-refresh.md), theme and storage. Americas Launcher integration reads its settings only.
+- **Settings** manages builds, sources, [API usage and refreshes](https://github.com/DeadshotOMEGA/GTA-VIsta/blob/49d26447e87db59f2539a428a1202c423e60d4eb/docs/source-refresh.md), theme and storage. Americas Launcher integration reads its settings only.
 
 For VODKA, use **Add Game → Import from Americas Launcher** to review paths before saving. VIsta recognizes a matching standalone release under `%LOCALAPPDATA%\vodka`, configured runner directories and the older `%LOCALAPPDATA%\AmericasLauncher\sources\vodka\target\release` layout. An explicit `LARP_MODS_DIR` redirects mods. VISE plugins and scripts default to folders beside the selected runner. Check any redirects in **Settings → Game locations**.
 

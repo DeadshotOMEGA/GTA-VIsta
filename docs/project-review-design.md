@@ -1,6 +1,6 @@
 # Project review and release identification · Preview 31
 
-[Issue #3 · Mods with issues](https://github.com/DeadshotOMEGA/GTA-VIsta/issues/3) · [Glossary](../GLOSSARY.md) · [Project Details](project-details-design.md)
+[Issue #3 · Mods with issues](https://github.com/DeadshotOMEGA/GTA-VIsta/issues/3) · [Glossary](../GLOSSARY.md) · [Project Details](https://github.com/DeadshotOMEGA/GTA-VIsta/blob/49d26447e87db59f2539a428a1202c423e60d4eb/docs/project-details-design.md)
 
 **Approved design · 38 decisions across five rounds.** See the [Preview 31 guide](preview-31.md).
 
@@ -82,7 +82,7 @@ Use **Mark reviewed** to remember an accepted issue until the relevant evidence 
 
 ### 13. Count repeated source failures
 
-Three consecutive genuine failures qualify a source for review. A successful check resets the count. Exclude known rate limits, provider cooldowns and general internet outages. Preserve the existing [source retry behavior](source-refresh.md).
+Three consecutive genuine failures qualify a source for review. A successful check resets the count. Exclude known rate limits, provider cooldowns and general internet outages. Preserve the existing [source retry behavior](https://github.com/DeadshotOMEGA/GTA-VIsta/blob/49d26447e87db59f2539a428a1202c423e60d4eb/docs/source-refresh.md).
 
 ### 14. Explain the version evidence
 

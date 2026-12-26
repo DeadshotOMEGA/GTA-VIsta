@@ -47,7 +47,7 @@ struct Document {
     anchors: Vec<String>,
 }
 static KEY: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"(?i)\b(?:(?:ctrl|shift|alt)\s*\+\s*)*F(?:1[0-2]|[1-9])\b").unwrap()
+    Regex::new(r"(?i)\b(?:(?:ctrl|shift|alt)\s*\+\s*)*F(?:[12][0-4]|1[5-9]|[1-9])\b").unwrap()
 });
 static TAG: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"<[^>]{1,400}>").unwrap());
 fn norm(s: &str) -> String {
@@ -179,10 +179,40 @@ fn extract(project: &str, doc: &Document, clue: &str) -> Results {
             ]
             .iter()
             .any(|x| h.contains(x));
+        // For letter and number keys require a dedicated field. Ordinary
+        // sentences contain too many tokens that could also be key names.
+        let table = line
+            .split_once('|')
+            .map(|(left, right)| (left.trim(), right.trim()));
+        let explicit = table
+            .and_then(|(left, right)| {
+                let right = right.split('|').next()?.trim();
+                chord(left)
+                    .map(|(_, key)| (key, right))
+                    .or_else(|| chord(right).map(|(_, key)| (key, left)))
+            })
+            .or_else(|| {
+                let (left, right) = line
+                    .trim_start_matches("- ")
+                    .split_once(" - ")
+                    .or_else(|| line.split_once(": "))?;
+                chord(left.trim()).map(|(_, key)| (key, right))
+            })
+            .or_else(|| {
+                let (left, right) = line.split_once('=')?;
+                hotkeys
+                    .then(|| chord(right.trim()))
+                    .flatten()
+                    .map(|(_, key)| (key, left))
+            });
         let matches = !query.is_empty()
             && if chord(clue).is_some() {
-                KEY.find_iter(&line)
-                    .any(|m| chord(m.as_str()) == chord(clue))
+                explicit
+                    .as_ref()
+                    .is_some_and(|(key, _)| chord(key) == chord(clue))
+                    || KEY
+                        .find_iter(&line)
+                        .any(|m| chord(m.as_str()) == chord(clue))
             } else {
                 norm(&line).contains(&query)
             };
@@ -192,7 +222,8 @@ fn extract(project: &str, doc: &Document, clue: &str) -> Results {
                 .iter()
                 .any(|v| norm(&line).contains(v))
         }
-        let Some(first) = KEY.find(&line) else {
+        let first = KEY.find(&line);
+        if first.is_none() && explicit.is_none() {
             if matches
                 || related
                     && (line.contains('|')
@@ -219,10 +250,7 @@ fn extract(project: &str, doc: &Document, clue: &str) -> Results {
                 unique(&mut sec.lines, line)
             }
             continue;
-        };
-        let Some((_, key)) = chord(first.as_str()) else {
-            continue;
-        };
+        }
         unique(&mut sec.lines, line.clone());
         let warning = [
             "conflict",
@@ -256,35 +284,46 @@ fn extract(project: &str, doc: &Document, clue: &str) -> Results {
         {
             continue;
         }
-        let (name, priority) = if line.contains('|') {
-            let cells = line.split('|').map(str::trim).collect::<Vec<_>>();
-            let Some(i) = cells.iter().position(|s| KEY.is_match(s)) else {
+        let key;
+        let (name, priority) = if let Some((explicit_key, name)) = explicit {
+            key = explicit_key;
+            (name, if table.is_some() { 3 } else { 2 })
+        } else {
+            let Some(first) = first else { continue };
+            let Some((_, first_key)) = chord(first.as_str()) else {
                 continue;
             };
-            if i > 1 || cells[i].to_lowercase().starts_with("e.g.") {
+            key = first_key;
+            if line.contains('|') {
+                let cells = line.split('|').map(str::trim).collect::<Vec<_>>();
+                let Some(i) = cells.iter().position(|s| KEY.is_match(s)) else {
+                    continue;
+                };
+                if i > 1 || cells[i].to_lowercase().starts_with("e.g.") {
+                    continue;
+                }
+                (cells[1 - i], 3)
+            } else if hotkeys && line.contains('=') {
+                (line.split_once('=').unwrap().0, 1)
+            } else if block
+                || lower.contains("e.g.")
+                || lower.contains("instead")
+                || lower.contains("alternative")
+                || lower.contains("example")
+            {
                 continue;
+            } else if first.start() <= 3 {
+                (&line[first.end()..], 2)
+            } else if lower.contains("press ") {
+                (
+                    line[first.end()..]
+                        .split_once(" to ")
+                        .map_or("", |(_, v)| v),
+                    1,
+                )
+            } else {
+                (&line[..first.start()], 2)
             }
-            (cells[1 - i], 3)
-        } else if hotkeys && line.contains('=') {
-            (line.split_once('=').unwrap().0, 1)
-        } else if block
-            || lower.contains("e.g.")
-            || lower.contains("instead")
-            || lower.contains("alternative")
-            || lower.contains("example")
-        {
-            continue;
-        } else if first.start() <= 3 {
-            (&line[first.end()..], 2)
-        } else if lower.contains("press ") {
-            (
-                line[first.end()..]
-                    .split_once(" to ")
-                    .map_or("", |(_, v)| v),
-                1,
-            )
-        } else {
-            (&line[..first.start()], 2)
         };
         let name = name
             .trim_matches(|c: char| c.is_whitespace() || "–—-:,.=>".contains(c))
@@ -500,7 +539,12 @@ mod tests {
             reference:"v1".into(),time:0,checked:"now".into(),anchors:vec![]
         };
         let r = extract("https://github.com/example/test", &doc, "F1");
-        assert_eq!(r.findings.len(), 3);
+        assert_eq!(r.findings.len(), 4);
+        assert!(
+            r.findings
+                .iter()
+                .any(|f| f.chord == "Space" && f.name == "Jump")
+        );
         assert!(r.sections[0].url.ends_with("#on-foot-1"));
         assert!(
             !r.sections

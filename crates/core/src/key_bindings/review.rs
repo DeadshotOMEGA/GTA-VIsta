@@ -31,7 +31,7 @@ fn count(r: &mut Report) {
         .len();
 }
 // Connected components of the possible co-activation graph. Disjoint
-// contexts/chords can have independent decisions on a single function key.
+// contexts/chords can have independent decisions on a single key.
 pub(super) fn classify(r: &mut Report, roots: &str) {
     let mut disputed = vec![];
     for action in &r.actions {
@@ -45,13 +45,11 @@ pub(super) fn classify(r: &mut Report, roots: &str) {
             disputed.push(alternate);
         }
     }
-    for key in 1..=12 {
-        let mut rest: Vec<_> = r
-            .actions
-            .iter()
-            .chain(&disputed)
-            .filter(|a| a.active && a.key == key)
-            .collect();
+    let mut keys = BTreeMap::<_, Vec<_>>::new();
+    for action in r.actions.iter().chain(&disputed).filter(|a| a.active) {
+        keys.entry(action.key).or_default().push(action);
+    }
+    for (key, mut rest) in keys {
         if rest.len() < 2 {
             continue;
         }

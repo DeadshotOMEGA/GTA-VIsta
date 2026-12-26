@@ -36,43 +36,13 @@ impl Fact {
     }
 }
 
-pub(super) fn chord(raw: &str) -> Option<(u8, String)> {
-    let mut mods = [false; 3];
-    let normalized = raw.trim().to_ascii_uppercase();
-    let mut parts = normalized.split('+').map(str::trim);
-    let last = parts.next_back()?;
-    for part in parts {
-        let idx = match part {
-            "CTRL" | "CONTROL" => 0,
-            "SHIFT" => 1,
-            "ALT" => 2,
-            _ => return None,
-        };
-        if mods[idx] {
-            return None;
-        }
-        mods[idx] = true;
-    }
-    let key = if let Some(n) = last.strip_prefix("VK_F").or_else(|| last.strip_prefix('F')) {
-        n.parse::<u8>().ok()?
-    } else {
-        let vk = if let Some(h) = last.strip_prefix("0X") {
-            u8::from_str_radix(h, 16).ok()?
-        } else {
-            last.parse::<u8>().ok()?
-        };
-        vk.checked_sub(111)?
-    };
-    if !(1..=12).contains(&key) {
-        return None;
-    }
-    let mut label = String::new();
-    for (on, name) in mods.into_iter().zip(["Ctrl+", "Shift+", "Alt+"]) {
-        if on {
-            label.push_str(name)
-        }
-    }
-    Some((key, format!("{label}F{key}")))
+pub(super) fn chord(raw: &str) -> Option<(super::keyboard::KeyId, String)> {
+    super::keyboard::parse(raw, false)
+}
+
+pub(super) fn setting_chord(selector: &str, raw: &str) -> Option<(super::keyboard::KeyId, String)> {
+    let field = selector.rsplit('.').next()?;
+    super::keyboard::parse(raw, field.ends_with("_vk") || field == "vk")
 }
 
 #[derive(Clone, Default)]
@@ -349,7 +319,7 @@ fn setting(name: &str, fields: Fields) -> Parsed {
         {
             result.overrides.push("viseMenu".into())
         }
-        if chord(v).is_none() {
+        if setting_chord(k, v).is_none() {
             continue;
         }
         // An unlabelled integer in a controls table may be a count, not a VK.
@@ -468,13 +438,19 @@ fn script(name: &str, input: &str) -> Result<Parsed, ()> {
                 .unwrap_or("")
                 .trim_matches(['"', '\'']);
             constants.remove(&field);
-            if chord(raw).is_some() {
+            let quoted = line[pos + 1..].trim_start().starts_with(['"', '\'']);
+            let binding = quoted.then(|| chord(raw)).flatten().or_else(|| {
+                (!quoted && (raw.starts_with("0x") || raw.parse::<u8>().is_ok()))
+                    .then(|| super::keyboard::parse(raw, true))
+                    .flatten()
+            });
+            if let Some((_, canonical)) = binding {
                 if constants.len() >= 4096 {
                     return Err(());
                 }
-                constants.insert(field.clone(), raw.to_owned());
+                constants.insert(field.clone(), canonical.clone());
                 if status && matches!(field.as_str(), "menu_key" | "CONFIG.menu_key") {
-                    let mut f = Fact::new("hudMenu", raw, &format!("L{}", i + 1), "script");
+                    let mut f = Fact::new("hudMenu", &canonical, &format!("L{}", i + 1), "script");
                     f.confidence = "default";
                     f.configurable = true;
                     result.facts.push(f);
@@ -493,10 +469,16 @@ fn script(name: &str, input: &str) -> Result<Parsed, ()> {
             let var = constants
                 .get(arg)
                 .or_else(|| arg.strip_prefix("CONFIG.").and_then(|k| constants.get(k)));
-            let raw = var
-                .map(String::as_str)
-                .unwrap_or_else(|| arg.trim_matches(['"', '\'']));
-            let Some((key, _)) = chord(raw) else {
+            let binding = if let Some(value) = var {
+                chord(value)
+            } else if arg.starts_with(['"', '\'']) {
+                chord(arg.trim_matches(['"', '\'']))
+            } else if arg.starts_with("0x") || arg.parse::<u8>().is_ok() {
+                super::keyboard::parse(arg, true)
+            } else {
+                None
+            };
+            let Some((key, raw)) = binding else {
                 if !arg.starts_with(['"', '\'']) && arg.parse::<u32>().is_err() {
                     result.unresolved = true
                 }
@@ -517,7 +499,7 @@ fn script(name: &str, input: &str) -> Result<Parsed, ()> {
             } else {
                 "input"
             };
-            let mut fact = Fact::new(action, raw, &format!("L{}", i + 1), "script");
+            let mut fact = Fact::new(action, &raw, &format!("L{}", i + 1), "script");
             if !raw.contains('+')
                 && masked.contains(" and ")
                 && !masked.contains(" or ")
@@ -583,8 +565,7 @@ fn guide(name: &str, input: &str) -> Result<Parsed, ()> {
             };
             let key = key.trim().trim_matches(['\x60', '*']);
             let action = action.trim();
-            if key.starts_with(['F', 'f'])
-                && chord(key).is_some()
+            if chord(key).is_some()
                 && safe_label(action)
                 && ![
                     "requires",

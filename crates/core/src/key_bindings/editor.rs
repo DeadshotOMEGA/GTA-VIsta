@@ -9,6 +9,7 @@ pub struct Capability {
     pub path: String,
     pub key: String,
     pub modifiers: bool,
+    pub unavailable: Vec<keyboard::KeyId>,
     pub reset: Option<String>,
 }
 #[derive(Serialize)]
@@ -33,6 +34,7 @@ pub(super) struct Intent {
 struct Setting {
     span: Range<usize>,
     schema: String,
+    selector: String,
     key: String,
     modifiers: bool,
 }
@@ -110,7 +112,7 @@ fn ini<'a>(raw: &'a str, field: &str) -> Option<&'a str> {
     }
     result
 }
-fn locate(bytes: &[u8], a: &Action, e: &Evidence) -> Option<Setting> {
+fn locate(bytes: &[u8], a: &Action, e: &Evidence, expected: Option<&str>) -> Option<Setting> {
     let full = std::str::from_utf8(bytes).ok()?;
     let raw = full.trim_start_matches('\u{feff}');
     let name = e.path.rsplit('/').next()?.to_lowercase();
@@ -150,8 +152,13 @@ fn locate(bytes: &[u8], a: &Action, e: &Evidence) -> Option<Setting> {
     } else {
         value
     };
-    let (_, key) = chord(value)?;
-    if key != chord(&e.value)?.1 {
+    let (_, key) = parse::setting_chord(&selector, value)?;
+    let expected = if let Some(value) = expected {
+        chord(value)?.1
+    } else {
+        parse::setting_chord(&selector, &e.value)?.1
+    };
+    if key != expected {
         return None;
     }
     let start = value.as_ptr() as usize - full.as_ptr() as usize;
@@ -159,13 +166,14 @@ fn locate(bytes: &[u8], a: &Action, e: &Evidence) -> Option<Setting> {
     Some(Setting {
         span: start..start + value.len(),
         schema,
+        selector,
         key,
         modifiers,
     })
 }
-fn encode(old: &str, new: &str, modifiers: bool) -> Option<String> {
-    let (num, label) = chord(new)?;
-    if !modifiers && label.contains('+') {
+fn encode(old: &str, new: &str, setting: &Setting) -> Option<String> {
+    let (id, chord) = chord(new)?;
+    if !setting.modifiers && chord.contains('+') {
         return None;
     }
     let (prefix, key) = old
@@ -173,29 +181,40 @@ fn encode(old: &str, new: &str, modifiers: bool) -> Option<String> {
         .map(|(a, b)| (Some(a), b.trim()))
         .unwrap_or((None, old));
     let upper = key.to_ascii_uppercase();
-    let v = if upper.starts_with("0X") {
+    let label = keyboard::label(id)?;
+    let value = if upper.starts_with("0X") {
+        let vk = keyboard::vk(id)?;
         if key.chars().any(|c| c.is_ascii_uppercase()) {
-            format!("{}{:02X}", &key[..2], num + 111)
+            format!("{}{:02X}", &key[..2], vk)
         } else {
-            format!("{}{:02x}", &key[..2], num + 111)
+            format!("{}{:02x}", &key[..2], vk)
         }
-    } else if upper.starts_with("VK_F") || upper.starts_with('F') {
-        format!(
-            "{}{num}",
-            key.trim_end_matches(|c: char| c.is_ascii_digit())
-        )
+    } else if upper.starts_with("VK_") {
+        let symbolic = keyboard::vk_label(id)?;
+        if key == upper {
+            symbolic
+        } else {
+            symbolic.to_ascii_lowercase()
+        }
+    } else if key.parse::<u8>().is_ok()
+        && (key.len() > 1 || parse::setting_chord(&setting.selector, key) != super::chord(key))
+    {
+        keyboard::vk(id)?.to_string()
+    } else if label.starts_with('F') && key.starts_with('f') {
+        label.to_ascii_lowercase()
     } else {
-        (num + 111).to_string()
+        label.into_owned()
     };
-    Some(if let Some((pre, _)) = label.rsplit_once('+') {
-        if prefix.is_some() && chord(old)?.1.rsplit_once('+')?.0 == pre {
-            format!("{}{v}", old.strip_suffix(key)?)
+    let value = if let Some((mods, _)) = chord.rsplit_once('+') {
+        if prefix.is_some() && super::chord(old)?.1.rsplit_once('+')?.0 == mods {
+            format!("{}{value}", old.strip_suffix(key)?)
         } else {
-            format!("{pre}+{v}")
+            format!("{mods}+{value}")
         }
     } else {
-        v
-    })
+        value
+    };
+    (parse::setting_chord(&setting.selector, &value)?.1 == chord).then_some(value)
 }
 pub(super) fn resolve(c: &Context, token: &str) -> Result<PathBuf> {
     let (root, rel) = token.split_once('/').ok_or_else(stale)?;
@@ -242,19 +261,26 @@ pub(super) fn capability(c: &Context, a: &Action) -> Option<Capability> {
     if !a.proof.contains(&proof) {
         return None;
     }
-    let v = locate(&bytes, a, e)?;
+    let v = locate(&bytes, a, e, None)?;
     if a.chord != v.key {
         return None;
     }
+    let token = std::str::from_utf8(&bytes[v.span.clone()]).ok()?;
+    let unavailable = (1..=24)
+        .chain(256..=512)
+        .filter(|id| keyboard::label(*id).is_some_and(|name| encode(token, &name, &v).is_none()))
+        .collect();
     let reset = a
         .default
         .as_ref()
         .and_then(|x| chord(x))
-        .map(|(_, label)| label);
+        .map(|(_, label)| label)
+        .filter(|label| encode(token, label, &v).is_some());
     Some(Capability {
         path: e.path.clone(),
         key: v.key,
         modifiers: v.modifiers,
+        unavailable,
         reset,
     })
 }
@@ -480,7 +506,7 @@ pub(super) fn execute(
     let path = resolve(c, &cap.path)?;
     let shared = guard(s, c, a, &path)?;
     let before = current(&path)?;
-    let old = locate(&before, a, e).ok_or_else(stale)?;
+    let old = locate(&before, a, e, None).ok_or_else(stale)?;
     if old.key != cap.key {
         return Err(stale());
     }
@@ -507,27 +533,24 @@ pub(super) fn execute(
             return Err(stale());
         }
         let token = std::str::from_utf8(&before[old.span.clone()]).map_err(|_| invalid())?;
-        let value = encode(token, &i.key, cap.modifiers).ok_or_else(stale)?;
+        let value = encode(token, &i.key, &old).ok_or_else(stale)?;
         after = before.clone();
         after.splice(old.span.clone(), value.bytes());
     }
     if before == after || after.len() as u64 > FILE {
         return Err(problem("Choose a different key or configuration."));
     }
-    let mut updated = Evidence {
-        value: i.key.clone(),
-        ..e.clone()
-    };
-    if i.kind == "recover" {
-        updated.value = data
+    let expected = if i.kind == "recover" {
+        &data
             .backups
             .iter()
             .find(|b| Some(&b.id) == i.backup.as_ref())
             .ok_or_else(stale)?
             .before
-            .clone()
-    }
-    let new = locate(&after, a, &updated)
+    } else {
+        &i.key
+    };
+    let new = locate(&after, a, e, Some(expected))
         .filter(|v| v.schema == old.schema)
         .ok_or_else(stale)?;
     let name = cap
@@ -544,15 +567,14 @@ pub(super) fn execute(
             .trim_start_matches('\u{feff}'),
     )
     .map_err(|_| invalid())?;
-    if !parsed
-        .facts
-        .iter()
-        .any(|f| f.selector == e.selector && chord(&f.value).is_some_and(|v| v.1 == new.key))
-        && !parsed
-            .saved
-            .as_deref()
-            .and_then(chord)
-            .is_some_and(|v| v.1 == new.key)
+    if !parsed.facts.iter().any(|f| {
+        f.selector == e.selector
+            && parse::setting_chord(&f.selector, &f.value).is_some_and(|v| v.1 == new.key)
+    }) && !parsed
+        .saved
+        .as_deref()
+        .and_then(chord)
+        .is_some_and(|v| v.1 == new.key)
     {
         return Err(stale());
     }

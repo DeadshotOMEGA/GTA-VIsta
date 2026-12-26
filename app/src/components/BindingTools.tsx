@@ -7,7 +7,13 @@ import { keys, useBindings, useFrameworks, useBoot, useRepositories } from '../h
 import { canonicalProject } from '../manage'
 import { useInstallation } from '../hooks/useInstallation'
 import {
-  functionKeys,
+  capturedKey,
+  chordKey,
+  keyGroup,
+  keyboardGroups,
+  keyboardGroupNames,
+  keyLabel,
+  type KeyboardGroup,
   suggestions,
   type Assignment,
   type BindingReport,
@@ -75,8 +81,15 @@ function Side({ title, close, children }: { title: string; close: () => void; ch
   )
 }
 
-function KeyPicker({ value, change, modifiers }: { value: string; change: (key: string) => void; modifiers: boolean }) {
+function KeyPicker({ value, change, modifiers, unavailable }: {
+  value: string
+  change: (key: string) => void
+  modifiers: boolean
+  unavailable?: number[]
+}) {
   const w = useW()
+  const { t } = useTranslation()
+  const [group, chooseGroup] = useState<KeyboardGroup>(() => keyGroup(chordKey(value) ?? 1))
   const [capture, listen] = useState(false)
   const [invalid, reject] = useState(false)
   const key = value.split('+').at(-1)
@@ -92,12 +105,14 @@ function KeyPicker({ value, change, modifiers }: { value: string; change: (key: 
       if (e.key === 'Escape') return stop()
       if (['Control', 'Shift', 'Alt'].includes(e.key)) return
       const mods = [e.ctrlKey ? 'Ctrl' : '', e.shiftKey ? 'Shift' : '', e.altKey ? 'Alt' : ''].filter(Boolean)
-      if (e.metaKey || (!modifiers && mods.length) || !/^F([1-9]|1[0-2])$/.test(e.key)) {
+      const id = capturedKey(e)
+      if (!id || unavailable?.includes(id) || e.metaKey || (!modifiers && mods.length)) {
         reject(true)
         return
       }
       reject(false)
-      change([...mods, e.key].join('+'))
+      chooseGroup(keyGroup(id))
+      change([...mods, keyLabel(id)].join('+'))
       stop()
     }
     window.addEventListener('keydown', handle, true)
@@ -106,7 +121,7 @@ function KeyPicker({ value, change, modifiers }: { value: string; change: (key: 
       window.removeEventListener('keydown', handle, true)
       window.removeEventListener('blur', stop)
     }
-  }, [capture, change, modifiers])
+  }, [capture, change, modifiers, unavailable])
   return (
     <div className="kb-picker">
       <div className="kb-line">
@@ -127,20 +142,24 @@ function KeyPicker({ value, change, modifiers }: { value: string; change: (key: 
         </button>
       </div>
       {invalid && (
-        <small role="alert">{w('Unsupported combination. Choose F1–F12.', 'Niet ondersteund. Kies F1–F12.')}</small>
+        <small role="alert">{w('This key or modifier combination is unavailable for this binding.', 'Deze toetscombinatie is niet beschikbaar voor deze sneltoets.')}</small>
       )}
+      <select aria-label={t('bindings.keyGroup')} value={group} onChange={(e) => chooseGroup(e.target.value as KeyboardGroup)}>
+        {keyboardGroupNames.map((name) => <option key={name} value={name}>{t('bindings.' + name)}</option>)}
+      </select>
       <div className="kb-grid">
-        {functionKeys.map((n) => (
+        {keyboardGroups[group].map((n) => (
           <button
             key={n}
             type="button"
-            aria-pressed={key === 'F' + n}
+            aria-pressed={key === keyLabel(n)}
+            disabled={unavailable?.includes(n)}
             onClick={() => {
               listen(false)
-              change([...parts.filter((m) => value.includes(m)), 'F' + n].join('+'))
+              change([...parts.filter((m) => value.split('+').slice(0, -1).includes(m)), keyLabel(n)].join('+'))
             }}
           >
-            F{n}
+            {keyLabel(n)}
           </button>
         ))}
       </div>
@@ -150,10 +169,10 @@ function KeyPicker({ value, change, modifiers }: { value: string; change: (key: 
             <label key={m}>
               <input
                 type="checkbox"
-                checked={value.includes(m)}
+                checked={value.split("+").slice(0, -1).includes(m)}
                 disabled={!key}
                 onChange={() =>
-                  change([...parts.filter((p) => (p === m ? !value.includes(p) : value.includes(p))), key].join('+'))
+                  change([...parts.filter((p) => (p === m) !== value.split('+').slice(0, -1).includes(p)), key].join('+'))
                 }
               />
               {m}
@@ -411,7 +430,7 @@ function Lookup({ project, r, close }: { project: string; r?: Report; close: () 
             {!result.findings.length && (
               <p>
                 {w(
-                  'No matching function keys found. Try a different heading.',
+                  'No matching keys found. Try a different heading.',
                   'Geen functietoetsen gevonden. Probeer een andere kop.',
                 )}
               </p>
@@ -689,7 +708,7 @@ function Editor({ r, a, backup, children }: { r: Report; a: Assignment; backup?:
               </button>
             </div>
           )}
-          <KeyPicker value={key} modifiers={cap.modifiers} change={set} />
+          <KeyPicker value={key} modifiers={cap.modifiers} unavailable={cap.unavailable} change={set} />
           {r.complete && (
             <div className="kb-suggestions">
               <small>{w('Suggested keys', 'Voorgestelde toetsen')}</small>
@@ -939,9 +958,9 @@ export function AddBinding({ r, selected }: { r: Report; selected: number | null
     <>
       <button className="btn-primary" disabled={!r.workspace.stamp} onClick={() => add(true)}>
         <Plus size={15} /> {w('Add Binding', 'Toets toevoegen')}
-        {selected ? ' · F' + selected : ''}
+        {selected ? ' · ' + keyLabel(selected) : ''}
       </button>
-      {open && <Form r={r} initial={selected ? 'F' + selected : ''} close={() => add(false)} />}
+      {open && <Form r={r} initial={selected ? keyLabel(selected) : ''} close={() => add(false)} />}
     </>
   )
 }

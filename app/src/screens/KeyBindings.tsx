@@ -28,7 +28,12 @@ import {
   claims,
   capability,
   filters,
-  functionKeys,
+  allKeys,
+  keyGroup,
+  keyLabel,
+  keyboardGroups,
+  keyboardGroupNames,
+  type KeyboardGroup,
   selectBindings,
   status,
   type Assignment,
@@ -149,10 +154,13 @@ export function KeyBindings({
 }) {
   const { t, project, action } = useLabels()
   const [selected, select] = useState<number | null>(null)
+  const [group, chooseGroup] = useState<KeyboardGroup>('keys')
+  const visibleKeys = keyboardGroups[group]
   const [filter, filterBy] = useState<KeyFilter>('all')
   const [inactive, include] = useState(false)
   const clear = () => {
     select(null)
+    chooseGroup('keys')
     filterBy('all')
     include(false)
     onClear()
@@ -165,12 +173,13 @@ export function KeyBindings({
     const next = r.actions.find((a) => a.stable === old.stable)
     if (next && next.key !== old.key) {
       select((k) => (k === old.key ? next.key : k))
+      if (selected === old.key) chooseGroup(keyGroup(next.key))
       filterBy('all')
       last.current = undefined
     }
-  }, [r])
+  }, [r, selected])
   const { rows, available } = r
-    ? selectBindings(r, filter, selected, query, inactive, project, action)
+    ? selectBindings(r, filter, selected, query, inactive, project, action, visibleKeys)
     : { rows: [], available: [] }
   const retry = scan.error || (r && (!r.complete || r.warnings.storage))
   const free = filter === 'available' || (filter === 'all' && selected && !rows.length && available.length > 0)
@@ -217,20 +226,30 @@ export function KeyBindings({
               {t('bindings.storage')}
             </div>
           )}
-          <section className="kb-board" aria-label={t('bindings.keys')}>
+          <section className="kb-board" aria-label={t('nav.bindings')}>
             <div className="kb-section">
               <Keyboard size={19} />
-              <h2>{t('bindings.keys')}</h2>
+              <h2>{t('bindings.' + group)}</h2>
               <span>{t('bindings.rowCount', { count: r.actions.filter((a) => inactive || a.active).length })}</span>
             </div>
+            <div className="kb-filters kb-key-groups" aria-label={t('bindings.keyGroup')}>
+              {keyboardGroupNames.map((name) => (
+                <button type="button" key={name} aria-pressed={group === name} onClick={() => {
+                  chooseGroup(name)
+                  select(null)
+                }}>
+                  {t('bindings.' + name)}
+                </button>
+              ))}
+            </div>
             <div className="kb-keys">
-              {[0, 4, 8].map((start) => (
+              {Array.from({ length: Math.ceil(visibleKeys.length / 4) }, (_, i) => i * 4).map((start) => (
                 <div className="kb-group" key={start}>
-                  {functionKeys.slice(start, start + 4).map((k) => {
+                  {visibleKeys.slice(start, start + 4).map((k) => {
                     const count = r.actions.filter((a) => claims(a, k) && (a.active || inactive)).length
                     const state = status(r, k)
                     const Icon = icons[state]
-                    const label = ['F' + k, t('bindings.rowCount', { count }), t('bindings.' + state)].join(' · ')
+                    const label = [keyLabel(k), t('bindings.rowCount', { count }), t('bindings.' + state)].join(' · ')
                     return (
                       <button
                         type="button"
@@ -241,7 +260,7 @@ export function KeyBindings({
                         onClick={() => select(k === selected ? null : k)}
                         aria-pressed={k === selected}
                       >
-                        <strong>F{k}</strong>
+                        <strong>{keyLabel(k)}</strong>
                         <span>
                           <Icon size={14} />
                           {count}
@@ -254,7 +273,7 @@ export function KeyBindings({
             </div>
             <div className="kb-legend" aria-label={t('bindings.legend')}>
               {Object.entries(icons)
-                .filter(([s]) => functionKeys.some((k) => status(r, k) === s))
+                .filter(([s]) => visibleKeys.some((k) => status(r, k) === s))
                 .reverse()
                 .map(([s, Icon]) => (
                   <span key={s} data-tone={s}>
@@ -283,14 +302,14 @@ export function KeyBindings({
           </div>
           <div className="kb-summary">
             <strong>
-              {selected ? 'F' + selected + ' · ' : ''}
+              {selected ? keyLabel(selected) + ' · ' : ''}
               {free
                 ? t('bindings.keyCount', { count: available.length })
                 : t('bindings.rowCount', { count: rows.length }) +
                   ' · ' +
-                  t('bindings.keyCount', { count: functionKeys.filter((k) => rows.some((a) => claims(a, k))).length })}
+                  t('bindings.keyCount', { count: allKeys.filter((k) => rows.some((a) => claims(a, k))).length })}
             </strong>
-            {(query || selected || filter !== 'all' || inactive) && (
+            {(query || selected || filter !== 'all' || inactive || group !== 'keys') && (
               <button className="btn-link" type="button" onClick={clear}>
                 <X size={14} />
                 {t('bindings.clear')}
@@ -300,7 +319,7 @@ export function KeyBindings({
           {free && r.complete && !!available.length ? (
             <div className="kb-free">
               {available.map((k) => (
-                <kbd key={k}>F{k}</kbd>
+                <kbd key={k}>{keyLabel(k)}</kbd>
               ))}
               <p>{t('bindings.freeHelp')}</p>
             </div>
@@ -391,7 +410,7 @@ export function BindingDrawer({
   if (!r || !item) return null
   const problem = review.error ? toUiError(review.error).detail : ''
   const groups = r.groups.filter((g) => g.participants.includes(item.id))
-  const related = functionKeys.filter((k) => claims(item, k))
+  const related = allKeys.filter((k) => claims(item, k))
   const same = r.actions.filter((a) => related.some((k) => claims(a, k)) && (a.active || a === item))
   const reason =
     problem.includes('tracking') || locked
@@ -419,7 +438,7 @@ export function BindingDrawer({
           {groups.map((g) => (
             <section className="kb-review" key={g.id} data-tone={g.reviewed ? 'reviewed' : g.kind}>
               <strong>
-                F{g.key} · {t('bindings.' + g.kind)}
+                {keyLabel(g.key)} · {t('bindings.' + g.kind)}
                 {g.reviewed && ' · ' + t('bindings.reviewed')}
               </strong>
               <p>{t('bindings.reason.' + g.reason)}</p>
@@ -467,7 +486,7 @@ export function BindingDrawer({
             </div>
           )}
           <section>
-            <h3>{t('bindings.other', { key: related.join(' / F') })}</h3>
+            <h3>{t('bindings.other', { key: related.map(keyLabel).join(' / ') })}</h3>
             {same.map((a) => (
               <button
                 className="kb-peer"

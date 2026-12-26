@@ -214,22 +214,6 @@ fn natural_cmp(a: &str, b: &str) -> std::cmp::Ordering {
     x.len().cmp(&y.len())
 }
 
-#[cfg(test)]
-mod version_order {
-    use super::compare_versions as c;
-    use std::cmp::Ordering::*;
-
-    #[test]
-    fn numbers_inside_text_compare_as_numbers() {
-        assert_eq!(c("p11.99", "p11.187"), Less);
-        assert_eq!(c("0.8", "0.8.5"), Less);
-        assert_eq!(c("alpha-2.2", "alpha-2.10"), Less);
-        assert_eq!(c("v1.2.0", "1.10.0"), Less);
-        assert_eq!(c("2.1", "2.0.91"), Greater);
-        assert_eq!(c("1.0.0-alpha", "1.0.0"), Less);
-    }
-}
-
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq)]
 pub struct Claims {
     /// Files only one enabled mod may own, e.g. `{exe}/xinput1_4.dll`.
@@ -532,4 +516,20 @@ pub struct Index {
     pub mods: Vec<ModEntry>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub framework_rules: Option<crate::framework_rules::FrameworkRules>,
+}
+
+#[cfg(test)]
+mod version_order {
+    use super::compare_versions as c;
+    use std::cmp::Ordering::*;
+
+    #[test]
+    fn numbers_inside_text_compare_as_numbers() {
+        assert_eq!(c("p11.99", "p11.187"), Less);
+        assert_eq!(c("0.8", "0.8.5"), Less);
+        assert_eq!(c("alpha-2.2", "alpha-2.10"), Less);
+        assert_eq!(c("v1.2.0", "1.10.0"), Less);
+        assert_eq!(c("2.1", "2.0.91"), Greater);
+        assert_eq!(c("1.0.0-alpha", "1.0.0"), Less);
+    }
 }

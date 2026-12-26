@@ -149,7 +149,9 @@ export function readyFolders(start: TrackingStarted, inventory?: Inventory, rule
   }
 
   const direct = [...paths.keys()].filter(kind => hints.some(hint => pathMatches(hint.path, paths.get(kind))))
-  if (direct.length === 1 && hints.every(hint =>
+  // A top-level loader directory must never be copied into itself.
+  const hasLoaderFolder = payloads.some(file => installDirs.some(dir => file.toLowerCase().startsWith(dir + '/')))
+  if (!hasLoaderFolder && direct.length === 1 && hints.every(hint =>
     !hint.inactive && !hint.mismatch && pathMatches(hint.path, paths.get(direct[0])))) {
     automatic.push(choice(direct[0]))
     return { automatic, choices: [], needsChoice: false, installer }

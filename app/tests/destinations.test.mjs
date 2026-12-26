@@ -118,3 +118,10 @@ test('Incomplete package inspection never opens a destination automatically', ()
   assert.equal(plan.needsChoice, true)
   assert.ok(plan.choices.length > 1)
 })
+
+test('Loose and pre-arranged payloads sharing one loader require explicit routing', () => {
+  const plan = readyPlan(staged(['Mod.dll', 'mods/Support.dll']))
+  assert.deepEqual(plan.automatic.map(folder => folder.target.kind), ['stage'])
+  assert.equal(plan.needsChoice, true)
+  for (const kind of ['runner', 'mods']) assert.ok(plan.choices.some(folder => folder.target.kind === kind))
+})

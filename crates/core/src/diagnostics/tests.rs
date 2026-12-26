@@ -90,7 +90,11 @@ impl Fixture {
     fn new() -> Self {
         let temp = tempfile::tempdir().unwrap();
         // The bundled validator resolves Windows 8.3 aliases in the CI temp path.
-        let root = temp.path().canonicalize().unwrap().join("Runner with spaces");
+        let root = temp
+            .path()
+            .canonicalize()
+            .unwrap()
+            .join("Runner with spaces");
         for folder in [
             "scripts/lib",
             "scripts/examples",

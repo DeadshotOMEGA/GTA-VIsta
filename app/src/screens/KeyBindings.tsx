@@ -538,7 +538,9 @@ export function BindingDrawer({
         {!item.edit && (
           <section>
             <h3>{t(item.configurable ? 'bindings.configure' : 'bindings.readonly')}</h3>
-            <p>{t(item.configurable ? 'bindings.configHelp' : 'bindings.fixedHelp')}</p>
+            <p>{t(item.loader === 'application'
+              ? 'bindings.lootgoblinHelp'
+              : item.configurable ? 'bindings.configHelp' : 'bindings.fixedHelp')}</p>
           </section>
         )}
       </div>

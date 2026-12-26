@@ -262,6 +262,36 @@ pub(crate) fn binding_owners(
     }
     Ok(result)
 }
+/// Locate a linked active copy for a purpose-built, read-only adapter.
+pub(crate) struct BindingCopy {
+    pub root: PathBuf,
+    pub project: String,
+    pub version: Option<String>,
+}
+pub(crate) fn binding_copy(s: &Session, game: &str, url: &str) -> Result<Option<BindingCopy>> {
+    let store = load(s)?;
+    let id = find(&store, s, url)?;
+    let Some(app) = store
+        .apps
+        .get(&id)
+        .filter(|app| app.games.contains_key(game))
+    else {
+        return Ok(None);
+    };
+    let Some(copy) = &app.active else {
+        return Ok(None);
+    };
+    validate_copy(s, copy)?;
+    Ok(Some(BindingCopy {
+        root: copy.root.clone(),
+        project: project(s, &app.project)?,
+        version: copy
+            .manual
+            .clone()
+            .or(copy.release.clone())
+            .or(copy.observed.clone()),
+    }))
+}
 /// Recheck the specific active executable without starting it or inspecting other applications.
 pub(crate) fn check_review(s: &Session, url: &str, id: &str, hash: &str) -> Result<()> {
     let store = load(s)?;

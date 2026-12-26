@@ -537,3 +537,104 @@ if vise.input.just_pressed(A) then DynamicInput() end"#,
             .any(|g| g.kind != "contextual" && g.participants.len() == 2)
     );
 }
+
+#[test]
+fn linked_lootgoblin_selects_native_settings_without_scanning_copy_or_other_games() {
+    use serde_json::json;
+    let w = world();
+    let project = "https://github.com/Matotoru/LootGoblinTracker";
+    w.put("plugins/auto_tracker.asi", "linked native bridge");
+    let file = w
+        .scan()
+        .inventory
+        .files
+        .into_iter()
+        .find(|file| file.name == "auto_tracker.asi")
+        .unwrap();
+    w.session
+        .save_match(
+            &w.id,
+            &file.path,
+            &file.sha256.unwrap(),
+            Some(crate::manage::ModLink {
+                url: project.into(),
+                version: Some("1.7.0".into()),
+                method: crate::manage::Method::Bat,
+                installer_url: None,
+            }),
+        )
+        .unwrap();
+    let root = w.temp.path().join("lootgoblin");
+    fs::create_dir_all(root.join("server")).unwrap();
+    fs::write(root.join("LootGoblinTracker.exe"), b"fixture").unwrap();
+    fs::create_dir(root.join("scripts")).unwrap();
+    fs::write(
+        root.join("scripts/auto_tracker.luau"),
+        b"if is_key_down('F10') then end",
+    )
+    .unwrap();
+    let mut cfg = json!({
+        "vodkaDir": w.exe, "overlayMode": "native",
+        "overlayConfig": { "gpsKey": 117, "markKey": 0, "menuKey": 65 }
+    });
+    let config = root.join("server/config.json");
+    let store = w.session.dirs.home.join("portable-apps.json");
+    let mut apps = json!({
+        "schema": 1,
+        "apps": { (crate::crypto::sha256_bytes(project.to_ascii_lowercase().as_bytes())): {
+            "project": project, "method": "portable", "owner": "manual",
+            "active": {"root":root,"exe":"LootGoblinTracker.exe","working":"server",
+                "sha256":"fixture","release":"1.7.0","evidence":"fixture","confirmed_at":"now"},
+            "previous": [], "games": {(&w.id): false}
+        }}
+    });
+    let profile =
+        |apps: &serde_json::Value| fs::write(&store, serde_json::to_vec(apps).unwrap()).unwrap();
+    profile(&apps);
+    let write =
+        |cfg: &serde_json::Value| fs::write(&config, serde_json::to_vec(cfg).unwrap()).unwrap();
+    write(&cfg);
+    let r = observe(&w);
+    assert!(r.complete, "{:?}", r.warnings);
+    let gps = r.actions.iter().find(|a| a.name == "lootGps").unwrap();
+    assert_eq!(gps.chord, "F6");
+    assert_eq!(gps.default.as_deref(), Some("F7"));
+    assert!(gps.active);
+    assert!(gps.configurable && gps.edit.is_none());
+    assert!(
+        r.actions
+            .iter()
+            .any(|a| a.name == "lootMenu" && a.chord == "A")
+    );
+    assert!(!r.actions.iter().any(|a| a.name == "lootFound"));
+    assert_eq!(r.actions.iter().filter(|a| a.name == "snapshot").count(), 1);
+    assert!(r.groups.iter().any(|g| g.key == 6 && g.kind == "possible"));
+
+    cfg["pluginPaused"] = json!(true);
+    write(&cfg);
+    assert!(
+        observe(&w)
+            .actions
+            .iter()
+            .any(|a| a.name == "lootGps" && !a.active)
+    );
+
+    cfg["vodkaDir"] = json!(w.temp.path().join("different-runner"));
+    write(&cfg);
+    assert!(
+        !observe(&w)
+            .actions
+            .iter()
+            .any(|a| a.loader == "application")
+    );
+
+    cfg["vodkaDir"] = json!(w.exe);
+    cfg["overlayConfig"]["gpsKey"] = json!("unsupported");
+    write(&cfg);
+    assert!(observe(&w).warnings.contains_key("linkedSettings"));
+
+    let id = crate::crypto::sha256_bytes(project.to_ascii_lowercase().as_bytes());
+    apps["apps"][id]["games"] = json!({});
+    profile(&apps);
+    assert!(!observe(&w).warnings.contains_key("linkedSettings"));
+}

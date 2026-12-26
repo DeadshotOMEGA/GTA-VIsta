@@ -1274,6 +1274,25 @@ fn inspection_does_not_pick_a_launcher_or_guess_between_installers() {
 }
 
 #[test]
+fn inspection_preserves_loader_folders_and_sibling_package_files() {
+    let payload = zip(&[
+        ("README.md", b"example readme"),
+        ("Demo/Package/mods/Mod.dll", b"fixture"),
+    ]);
+    let (_root, s, cat, _) = setup("demo.zip", payload);
+    let pkg = s
+        .download_mod(&cat, "source:test", "v2.0", &|_, _| {})
+        .unwrap();
+    assert_eq!(pkg.inspection.unwrap().content_root, "Demo/Package");
+    let root = s.package_folder(&pkg.id, Folder::Staging).unwrap();
+    fs::write(root.join("Config.ini"), b"example config").unwrap();
+    assert_eq!(
+        s.packages().pop().unwrap().inspection.unwrap().content_root,
+        ""
+    );
+}
+
+#[test]
 fn incomplete_inspection_does_not_suggest_an_installer() {
     let (_root, s, cat, _) = setup("install.cmd", b"fixture".to_vec());
     let pkg = s

@@ -18,6 +18,9 @@ pub struct StageInspection {
     pub interfaces: BTreeMap<String, Vec<&'static str>>,
     pub preferred: Option<String>,
     pub incomplete: bool,
+    /// Common archive wrapper containing the files to copy.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub content_root: String,
 }
 
 const MAX_DEPTH: usize = 16;
@@ -190,10 +193,65 @@ fn rank(path: &str) -> Option<usize> {
     named_installer(&stem).then(|| path.matches('/').count())
 }
 
+/// Peel a wrapper only when opening it cannot hide a sibling package file.
+fn content_root(root: &Path) -> String {
+    let mut path = root.to_owned();
+    let mut wrapper = Vec::new();
+    for _ in 0..MAX_DEPTH {
+        let Ok(entries) = fs::read_dir(&path) else {
+            break;
+        };
+        let mut only = None;
+        let mut clean = true;
+        for (index, entry) in entries.enumerate() {
+            let Some((name, entry)) = entry.ok().and_then(|entry| {
+                entry
+                    .file_name()
+                    .into_string()
+                    .ok()
+                    .map(|name| (name, entry))
+            }) else {
+                clean = false;
+                break;
+            };
+            if index >= MAX_PATHS || check_relative(&name).is_err() {
+                clean = false;
+                break;
+            }
+            let lower = name.to_ascii_lowercase();
+            let (stem, ext) = lower.rsplit_once('.').unwrap_or((lower.as_str(), ""));
+            let documentation = matches!(stem, "readme" | "license" | "changelog")
+                && matches!(ext, "" | "md" | "txt" | "rst");
+            if lower == "__macosx"
+                || ((lower == ".ds_store" || documentation) && plain(&entry.path(), false))
+            {
+                continue;
+            }
+            if only.is_some()
+                || ["mods", "plugins", "scripts", "shvi"].contains(&lower.as_str())
+                || !plain(&entry.path(), true)
+            {
+                clean = false;
+                break;
+            }
+            only = Some((name, entry.path()));
+        }
+        let Some((name, dir)) = only.filter(|_| clean) else {
+            break;
+        };
+        wrapper.push(name);
+        path = dir;
+    }
+    wrapper.join("/")
+}
+
 pub(super) fn scan(root: &Path) -> StageInspection {
     let mut result = StageInspection::default();
     let mut remaining = archive::MAX_ENTRIES;
     result.visit(root, "", 0, &mut remaining);
+    if !result.incomplete && (!result.payloads.is_empty() || !result.installers.is_empty()) {
+        result.content_root = content_root(root);
+    }
     result.payloads.sort();
     result
         .installers

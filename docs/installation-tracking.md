@@ -25,7 +25,7 @@ Preview 16 keeps a separate history for each configured game. Scanning reads the
 [See the installation guide in the project drawer](preview-21-guide.png)
 
 1. Close the game. Choose **Track installation** on a staged mod, or **Installations → Track manual installation** for files you obtained separately. Choose the project or an added source, check the expected version, and select the installation method.
-2. Select **Start tracking**. Wait until the tracking banner appears before running the EXE, MSI, batch file, command script, PowerShell script or other installer yourself. You can also copy files by hand. Use **Open staging** when available.
+2. Select **Start tracking**. The preparation dialog shows when VIsta checks your game, takes the first snapshot, and starts watching. Wait for **Ready to install**. VIsta opens the staged package and, for manual copying with a clear destination, the matching runner or loader folder. An installer opens only its staged folder. For mixed layouts, choose a folder after checking the installation instructions. If a folder fails to open, retry it or copy the path from the dialog.
 3. Install one project at a time. Stay in VIsta or switch between pages. Wait for all installer windows and child processes to finish, then select **Finish and review**. The folder event count shows activity. The final comparison identifies files.
 4. Check every group of changes. Filter by part of a path to find a specific file. Review the detected version and correct it when necessary. An expected version is a starting point, never proof of what the installer deployed.
 

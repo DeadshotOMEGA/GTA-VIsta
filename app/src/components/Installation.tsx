@@ -7,10 +7,11 @@ import { api, sourceDisplay, toUiError } from '../api'
 import { tracking, type InstallDraft, type TrackingState } from '../installation'
 import { Context, useInstallation, type InstallationContext, type Panel } from '../hooks/useInstallation'
 import { recordsFor, type TrackTarget, type RecordFilter } from '../hooks/installationView'
-import { useGameScan, useRefresh, useRepositories } from '../hooks/data'
+import { useGameScan, useInstalled, useRefresh, useRepositories, useRules } from '../hooks/data'
 import { Dialog } from './Dialog'
 import { Confidence, HistoryEntry, RecordInfo, Warnings } from './InstallationFiles'
-import { ReviewInstallation, StartTracking } from './InstallationEditor'
+import { ReviewInstallation, StartTracking, type PreparingStep } from './InstallationEditor'
+import { TrackingReady } from './TrackingReady'
 import './Installation.css'
 
 function message(e: unknown) {
@@ -23,6 +24,7 @@ export function InstallationProvider({ installId, children }: { installId?: stri
   const refreshMods = useRefresh()
   const [panel, setPanel] = useState<Panel>(null)
   const [busy, setBusy] = useState(false)
+  const [preparing, setPreparing] = useState<PreparingStep>('validating')
   const [error, setError] = useState('')
   const [saved, setSaved] = useState('')
   const [expected, setExpected] = useState<string | null>(null)
@@ -42,6 +44,8 @@ export function InstallationProvider({ installId, children }: { installId?: stri
   const stateKey = ['installation-state', installId]
   const status = useQuery({ ...options, queryKey: stateKey, queryFn: () => tracking.state(installId!) })
   const scan = useGameScan()
+  const game = useInstalled().data
+  const rules = useRules().data
   const inventory = scan.data?.inventory
   const fallback = useQuery({ ...options, enabled: !!installId && scan.isSuccess && !inventory,
     queryKey: ['installation-report', installId], queryFn: () => tracking.report(installId!) })
@@ -74,7 +78,15 @@ export function InstallationProvider({ installId, children }: { installId?: stri
     return () => { void unlisten.then(stop => stop()) }
   }, [installId, state?.phase, client])
 
-  async function transition(action: (game: string) => Promise<TrackingState>) {
+  useEffect(() => {
+    if (!installId) return
+    const unlisten = listen<{ install_id: string; step: PreparingStep }>('installation-preparing', ({ payload }) => {
+      if (payload.install_id === installId) setPreparing(payload.step)
+    })
+    return () => { void unlisten.then(stop => stop()) }
+  }, [installId])
+
+  async function transition<T extends TrackingState>(action: (game: string) => Promise<T>, after?: (next: T) => Panel) {
     if (!installId || busy) return
     setBusy(true)
     dismiss()
@@ -85,7 +97,7 @@ export function InstallationProvider({ installId, children }: { installId?: stri
       if (active.current !== installId) return
       setExpected(state?.phase === 'watching' && next.phase === 'review' ? state.record?.version ?? null : null)
       client.setQueryData(stateKey, next)
-      setPanel(next.phase === 'review' ? { kind: 'review' } : null)
+      setPanel(next.phase === 'review' ? { kind: 'review' } : after?.(next) ?? null)
       if (state?.phase === 'watching') {
         refreshMods()
         void rescan()
@@ -124,8 +136,14 @@ export function InstallationProvider({ installId, children }: { installId?: stri
   }
   return <Context.Provider value={value}>
     {children}
-    {panel?.kind === 'start' && <StartTracking target={panel.target} close={close} busy={busy} error={error}
-      begin={draft => void transition(game => tracking.start(game, draft))} />}
+    {panel?.kind === 'start' && <StartTracking target={panel.target} close={close} busy={busy} step={preparing} error={error}
+      begin={draft => {
+        setPreparing('validating')
+        void transition(game => tracking.start(game, draft), start => start.phase === 'watching' ? { kind: 'ready', start } : null)
+      }} />}
+    {panel?.kind === 'ready' && installId && state?.phase === 'watching' && <TrackingReady
+      start={panel.start} installId={installId} inventory={scan.isError ? undefined : inventory}
+      rules={rules} runner={game?.build_id} close={close} />}
     {state?.phase === 'review' && record && <ReviewInstallation key={record.id} open={panel?.kind === 'review'}
       record={record} state={state} expected={expected} close={close} busy={busy} error={error} save={save}
       discard={() => show({ kind: 'discard', resume: true })} />}

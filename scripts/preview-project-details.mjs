@@ -164,6 +164,7 @@ export function detailsFixture({ page, result, examples, stages, files, componen
   const pages = [],
     changes = []
   let scans = 0
+  let bindingAttempts = 0
   result.tracking = []
   return {
     invoke(cmd, args) {
@@ -171,6 +172,26 @@ export function detailsFixture({ page, result, examples, stages, files, componen
         revision:'fixture', fingerprint:'fixture', install_id:'example', actions:[], groups:[], unresolved:0,
         complete:true,warnings:{}, workspace:{stamp:'known', owners:[{id:entry.homepage,label:'Wardrobe Studio',active:true,version:record}],data:{entries:[],backups:[],history:[],preferred:{}},missing:[]}
       })
+      if (cmd === 'scan_staged_bindings') {
+        check(args.revision === 'fixture' && args.installId === 'example', 'Stage checked against the wrong game')
+        if (page !== 'Details-Guide') return send({ complete: true, warnings: [] })
+        check(args.packageId === pkg.id, 'Wrong package checked for key conflicts')
+        if (bindingAttempts++ === 0) return { value: Promise.reject(new Error('Stage unavailable')) }
+        return send({
+          complete: true,
+          warnings: [{
+            kind: 'conflict',
+            staged: {
+              chord: 'F6', project: pkg.project, provider: 'Wardrobe Studio',
+              action: 'open_wardrobe', path: 'plugins/WardrobeStudio.ini',
+            },
+            installed: {
+              chord: 'F6', project: 'https://github.com/example/tools', provider: 'Outfit Tools',
+              action: 'open_selector', path: '{mods}/Tools.ini',
+            },
+          }],
+        })
+      }
       if (cmd === 'framework_rules') return send(rules)
       if (cmd === 'framework_scan') {
         scans++
@@ -339,6 +360,20 @@ export function detailsFixture({ page, result, examples, stages, files, componen
         !find('.dep-details').open && find('.pd-caution')?.innerText.includes('Outfit Tools'),
         'Missing affected shared users',
       )
+      if (page === 'Details-Guide') {
+        check(find('.guide-binding-unavailable')?.innerText.includes('Couldn?t check'), 'Missing staged scan failure')
+        check(!find('.track-start').disabled, 'Staged scan failure blocked tracking')
+        await click('.guide-binding-unavailable button')
+        check(!!find('.guide-binding-check'), 'No staged overlap after retry')
+        await click('.guide-binding-check summary')
+        const evidence = find('.guide-binding-check').innerText
+        check(
+          evidence.includes('F6') && evidence.includes('open wardrobe') && evidence.includes('open selector') &&
+          evidence.includes('plugins/WardrobeStudio.ini') && evidence.includes('Outfit Tools'),
+          'Missing staged overlap evidence',
+        )
+        check(!find('.track-start').disabled, 'Advisory overlap blocked tracking')
+      }
       if (page === 'Details-Guide' || page.endsWith('-NL')) {
         await click('.pd-tabs button')
         check(find('.pd-scope')?.value === 'Windows · VODKA', 'Wrong runner branch')

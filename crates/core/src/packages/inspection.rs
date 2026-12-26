@@ -27,7 +27,7 @@ const MAX_DEPTH: usize = 16;
 const MAX_PATHS: usize = 256;
 
 /// Skip common dependency trees that contain runtime DLLs and tool scripts.
-fn support_directory(name: &str) -> bool {
+pub(crate) fn support_directory(name: &str) -> bool {
     matches!(
         name,
         "__macosx"

@@ -443,6 +443,10 @@ export const api = {
   bindingFolder: (installId:string) => invoke<void>('binding_folder',{installId}),
   scanBindings: (installId: string, revision: string) =>
     invoke<BindingReport>('scan_key_bindings', { installId, revision }),
+  scanStagedBindings: (installId: string, revision: string, packageId: string) =>
+    invoke<import('./stagedBindings').StagedBindingReport>('scan_staged_bindings', {
+      installId, revision, packageId,
+    }),
   reviewBinding: (installId: string, revision: string, groupId: string, decision: 'keep' | 'reopen') =>
     invoke<BindingReport>('review_key_binding', { installId, revision, groupId, decision }),
   frameworkLogs: (installId: string) => invoke<LogLine[]>('framework_logs', { installId }),

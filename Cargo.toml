@@ -3,7 +3,7 @@ resolver = "3"
 members = ["crates/core", "crates/cli", "registry-tools", "app/src-tauri"]
 
 [workspace.package]
-version = "0.1.1-preview.31"
+version = "0.1.1-preview.32"
 edition = "2024"
 rust-version = "1.93"
 license = "MIT"

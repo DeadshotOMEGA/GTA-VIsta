@@ -33,6 +33,8 @@ for (const [path, pkg] of Object.entries(JSON.parse(readFileSync('app/package-lo
 const output = [
   'GTA VIsta | Third-party notices',
   'Built on aVIary, copyright (c) 2026 CrumbleCode. See LICENSE.txt for the MIT license.',
+  'The Windows distribution includes the private Python 3.14.11 embedded runtime. See diagnostics/python/LICENSE.txt and https://www.python.org/downloads/release/python-31411/.',
+  'The VISE manager, Luau validators, SDK declarations and reference data come from https://github.com/letilav0/VISE (v0.9.0 and v0.9.1). See diagnostics/VISE-LICENSE.txt for the MIT license.',
   'Package sources and declared licenses are listed below, followed by the notice files supplied with the packages.',
   packages.sort().join('\n'),
 ]

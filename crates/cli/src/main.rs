@@ -5,8 +5,8 @@ use std::process::ExitCode;
 use std::sync::atomic::AtomicBool;
 use std::time::Duration;
 
-use aviary_core::catalog::{OFFICIAL_ID, github_source_from_url};
-use aviary_core::config::{Origin, SourceConfig, SourceKind};
+use aviary_core::catalog::{OFFICIAL_ID, source_from_url};
+use aviary_core::config::Origin;
 use aviary_core::detect;
 use aviary_core::engine::Action;
 use aviary_core::model::localized;
@@ -54,6 +54,8 @@ enum Cmd {
     },
     /// Show installed mods for the install.
     Installed,
+    /// List manually installed files and suggested project matches without claiming any files.
+    Manage,
     /// Install a mod (with the helpers it needs).
     Install {
         key: String,
@@ -115,7 +117,7 @@ enum Cmd {
 #[derive(Subcommand)]
 enum SourceCmd {
     List,
-    /// Add a GitHub repo (https://github.com/owner/repo) or a mod list URL.
+    /// Add a GitHub or GTA Hub project, or a mod catalog URL.
     Add {
         url: String,
         /// Public key of a mod list (base64), to verify its signature.
@@ -157,7 +159,7 @@ fn main() -> ExitCode {
             eprintln!("error ({}): {e}", e.kind());
             ExitCode::from(match e.kind() {
                 "game_running" => 3,
-                "conflict" | "managed_elsewhere" => 4,
+                "conflict" | "import_conflict" | "managed_elsewhere" => 4,
                 "network" => 5,
                 _ => 1,
             })
@@ -280,6 +282,27 @@ fn run(cli: Cli) -> aviary_core::Result<()> {
                         v,
                         m.trust,
                         localized(&m.entry.summary, "en")
+                    );
+                }
+            });
+        }
+        Cmd::Manage => {
+            let builds = s.builds_offline();
+            let target = s.target(&builds, sel)?;
+            let files = s.manage_scan(target, &s.catalog())?;
+            print(cli.json, &files, || {
+                for f in &files {
+                    let project = f
+                        .link
+                        .as_ref()
+                        .map(|l| l.url.as_str())
+                        .unwrap_or("unlinked");
+                    println!(
+                        "{}  {}  {}  {} candidate(s)",
+                        f.path,
+                        f.installed_version.as_deref().unwrap_or("-"),
+                        project,
+                        f.candidates.len()
                     );
                 }
             });
@@ -465,28 +488,15 @@ fn run(cli: Cli) -> aviary_core::Result<()> {
                 }
             }
             SourceCmd::Add { url, key, name } => {
-                let src = if url.contains("github.com/") && !url.ends_with(".json") {
-                    github_source_from_url(&url)?
-                } else {
-                    let id = format!(
-                        "list-{}",
-                        &aviary_core::crypto::sha256_bytes(url.as_bytes())[..8]
-                    );
-                    SourceConfig {
-                        id,
-                        name: name.unwrap_or_else(|| url.clone()),
-                        kind: SourceKind::Registry {
-                            url,
-                            public_key: key,
-                        },
-                        enabled: true,
-                    }
-                };
-                if s.config.sources.iter().any(|x| x.id == src.id) {
-                    println!("already added: {}", src.id);
+                let mut src = source_from_url(&url, key)?;
+                if let Some(name) = name {
+                    src.name = name;
+                }
+                if let Some(existing) = s.config.sources.iter().find(|x| x.matches(&src)) {
+                    println!("already added: {}", existing.id);
                 } else {
                     println!("added: {}", src.id);
-                    s.config.sources.push(src);
+                    s.config.add_source(src);
                     s.save()?;
                 }
             }

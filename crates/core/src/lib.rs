@@ -7,29 +7,48 @@
 //! - [`tx`]: the journal that makes every change undoable after a crash
 
 pub mod americas;
+pub mod appearance;
+pub mod applications;
 pub mod archive;
+pub mod asi_changes;
 pub mod catalog;
 pub mod compat;
 pub mod config;
 pub mod crypto;
 pub mod detect;
+pub mod diagnostics;
 pub mod engine;
 pub mod error;
 pub mod extras;
+mod fallback;
 pub mod forge;
+pub mod framework_online;
+pub mod framework_packages;
+pub mod framework_rules;
+pub mod frameworks;
 pub mod guess;
 pub mod ini;
+pub mod installation;
+pub mod inventory;
+pub mod key_bindings;
 pub mod library;
 pub mod lists;
+pub mod locations;
+pub mod manage;
 pub mod model;
 pub mod net;
 mod ownership;
+pub mod packages;
 pub mod paths;
+pub mod portwatch;
+pub mod project;
+pub mod repositories;
 pub mod rules;
 pub mod session;
 pub mod state;
 pub mod tx;
 pub mod validate;
+pub mod vise_installer;
 
 pub use error::{Error, Result};
 

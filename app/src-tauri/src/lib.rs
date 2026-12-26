@@ -3,15 +3,36 @@
 //! Every command runs its work on a blocking thread so the window never freezes, and returns errors as
 //! `{ kind, detail }`; the UI turns `kind` into one plain sentence and one button.
 
+mod framework_setup;
+mod installation;
+mod inventory;
+mod key_bindings;
+mod local_import;
+mod portable;
+mod preview22;
+
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use aviary_core::catalog::{Catalog, OFFICIAL_ID, github_source_from_url};
-use aviary_core::config::{ImportChoice, Origin, SourceConfig, SourceKind};
+use aviary_core::appearance::{self, Appearance};
+use aviary_core::catalog::{
+    Catalog, OFFICIAL_ID, RefreshMode, SourceStatus, load_with, source_from_url,
+};
+use aviary_core::config::{ImportChoice, LibrarySort, Origin, SourceKind};
 use aviary_core::detect::{self, Detected};
+use aviary_core::diagnostics::{Diagnostics, Inspector, Operation};
 use aviary_core::engine::{InstallPlan, PlannedMod, Report};
+use aviary_core::framework_online::{self, AuthorRequirements, FrameworkRelease};
+use aviary_core::framework_rules::{self, FrameworkRules};
+use aviary_core::frameworks::{self, FrameworkReport, LogLine};
+use aviary_core::manage::{ManagedItem, ModLink, ProjectFile};
+use aviary_core::model::Asset;
+use aviary_core::net::{ApiUsage, NetworkError};
+use aviary_core::packages::{Folder, PackageInfo};
+use aviary_core::project::{self, ProjectHit, ProjectInfo};
+use aviary_core::repositories::RepositoryLinks;
 use aviary_core::session::Session;
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Emitter, Manager, State};
@@ -20,6 +41,9 @@ use tauri_plugin_opener::OpenerExt;
 /// Error shape the UI understands.
 #[derive(Debug, Serialize)]
 pub struct UiError {
+    network: Option<Box<NetworkError>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    limit_mib: Option<u64>,
     kind: String,
     detail: String,
 }
@@ -30,6 +54,11 @@ impl From<aviary_core::Error> for UiError {
         log::warn!("{}: {detail}", e.kind());
         UiError {
             kind: e.kind().into(),
+            network: e.network_info().map(Box::new),
+            limit_mib: match e {
+                aviary_core::Error::DownloadTooLarge { limit_mib } => Some(limit_mib),
+                _ => None,
+            },
             detail,
         }
     }
@@ -39,6 +68,8 @@ impl From<String> for UiError {
     fn from(detail: String) -> Self {
         UiError {
             kind: "other".into(),
+            network: None,
+            limit_mib: None,
             detail,
         }
     }
@@ -56,12 +87,19 @@ struct App {
     extra_stop: Arc<AtomicBool>,
     /// An extra is being set up (one at a time).
     extra_busy: AtomicBool,
+    check: Mutex<Option<(String, Arc<AtomicBool>)>>,
+    installer: Mutex<()>,
+    tracker: Mutex<aviary_core::installation::Tracker>,
+    portable: Mutex<aviary_core::applications::Runtime>,
+    keys: key_bindings::Runtime,
+    watch_epoch: std::sync::atomic::AtomicUsize,
 }
 
 /// The gtavista:// links among command-line arguments (Windows passes the clicked link as one).
 fn links_in(args: &[String]) -> Vec<String> {
     args.iter()
-        .filter(|a| a.len() < 20_000 && a.to_ascii_lowercase().starts_with("gtavista://"))
+        // Hidden list links never reach the queue, including on a second launch.
+        .filter(|a| a.len() < 20_000 && a.to_ascii_lowercase().starts_with("gtavista://mod/"))
         .take(4)
         .cloned()
         .collect()
@@ -90,12 +128,32 @@ fn lock<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
     m.lock().unwrap_or_else(|p| p.into_inner())
 }
 
+// Clone only the inputs for local scans. Do not hold the session lock during disk I/O.
+fn scan_session(app: &App) -> Session {
+    let s = lock(&app.session);
+    Session {
+        config: s.config.clone(),
+        dirs: s.dirs.clone(),
+        engine: aviary_core::engine::Engine::new(
+            s.dirs.clone(),
+            s.engine.http.clone(),
+            s.engine.probe.clone(),
+        ),
+    }
+}
+
 #[derive(Serialize)]
 struct Boot {
+    preview_22: bool,
+    preview_23: bool,
+    vodka_release: Option<aviary_core::americas::AlCandidate>,
     version: &'static str,
     first_run_done: bool,
     language: Option<String>,
     theme: String,
+    sidebar_collapsed: bool,
+    library_sort: LibrarySort,
+    auto_stage_downloads: bool,
     safety_notice_seen: bool,
     installs: Vec<aviary_core::config::Install>,
     active: Option<String>,
@@ -105,15 +163,30 @@ struct Boot {
 }
 
 fn boot_info(s: &Session) -> Boot {
+    let al = aviary_core::americas::detect();
+    let vodka_release = al
+        .as_ref()
+        .and_then(|a| {
+            a.candidates
+                .iter()
+                .find(|c| c.build_id == "vodka" && c.label == "VODKA release" && c.preferred)
+        })
+        .cloned();
     Boot {
+        vodka_release,
+        preview_22: true,
+        preview_23: true,
         version: aviary_core::VERSION,
         first_run_done: s.config.first_run_done,
-        language: s.config.language.clone(),
+        language: Some("en".into()),
         theme: s.config.theme.clone(),
+        sidebar_collapsed: s.config.sidebar_collapsed,
+        library_sort: s.config.library_sort,
+        auto_stage_downloads: s.config.auto_stage_downloads,
         safety_notice_seen: s.config.safety_notice_seen,
         installs: s.config.installs.clone(),
         active: s.config.active.clone(),
-        americas_found: aviary_core::americas::detect().is_some_and(|i| !i.candidates.is_empty()),
+        americas_found: al.is_some_and(|i| !i.candidates.is_empty()),
         americas_choice: s.config.americas_import,
         americas_launcher_exe: aviary_core::americas::launcher_exe().is_some(),
     }
@@ -127,8 +200,10 @@ async fn bootstrap(app: AppState<'_>) -> Res<Boot> {
 
 #[derive(Deserialize)]
 struct Prefs {
-    language: Option<Option<String>>,
     theme: Option<String>,
+    sidebar_collapsed: Option<bool>,
+    library_sort: Option<LibrarySort>,
+    auto_stage_downloads: Option<bool>,
     first_run_done: Option<bool>,
     safety_notice_seen: Option<bool>,
     americas_declined: Option<bool>,
@@ -139,22 +214,30 @@ async fn set_prefs(app: AppState<'_>, prefs: Prefs) -> Res<Boot> {
     let app = app.inner().clone();
     blocking(move || {
         let mut s = lock(&app.session);
-        if let Some(l) = prefs.language {
-            s.config.language = l;
+        let mut config = s.config.clone();
+        if let Some(collapsed) = prefs.sidebar_collapsed {
+            config.sidebar_collapsed = collapsed;
+        }
+        if let Some(sort) = prefs.library_sort {
+            config.library_sort = sort;
+        }
+        if let Some(auto) = prefs.auto_stage_downloads {
+            config.auto_stage_downloads = auto;
         }
         if let Some(t) = prefs.theme {
-            s.config.theme = t;
+            config.theme = t;
         }
         if let Some(f) = prefs.first_run_done {
-            s.config.first_run_done = f;
+            config.first_run_done = f;
         }
         if let Some(n) = prefs.safety_notice_seen {
-            s.config.safety_notice_seen = n;
+            config.safety_notice_seen = n;
         }
         if prefs.americas_declined == Some(true) {
-            s.config.americas_import = Some(ImportChoice::Declined);
+            config.americas_import = Some(ImportChoice::Declined);
         }
-        s.save()?;
+        config.save(&s.dirs.config_file())?;
+        s.config = config;
         Ok(boot_info(&s))
     })
     .await
@@ -170,6 +253,7 @@ async fn americas_import(app: AppState<'_>) -> Res<Boot> {
     let app = app.inner().clone();
     blocking(move || {
         let mut s = lock(&app.session);
+        lock(&app.tracker).idle()?;
         s.import_americas()?;
         s.save()?;
         *lock(&app.catalog) = None;
@@ -235,8 +319,14 @@ async fn add_install(app: AppState<'_>, detected: Detected, make_active: bool) -
     let app = app.inner().clone();
     blocking(move || {
         let mut s = lock(&app.session);
+        lock(&app.tracker).idle()?;
         let id = s.add_detected(&detected, Origin::Manual, None, None)?;
         if make_active {
+            if let Some((running, stop)) = lock(&app.check).as_ref()
+                && running != &id
+            {
+                stop.store(true, Ordering::Release);
+            }
             s.config.active = Some(id);
         }
         s.save()?;
@@ -251,6 +341,12 @@ async fn remove_install(app: AppState<'_>, id: String) -> Res<Boot> {
     let app = app.inner().clone();
     blocking(move || {
         let mut s = lock(&app.session);
+        lock(&app.tracker).idle()?;
+        if let Some((running, stop)) = lock(&app.check).as_ref()
+            && running == &id
+        {
+            stop.store(true, Ordering::Release);
+        }
         s.remove_install(&id)?;
         s.save()?;
         Ok(boot_info(&s))
@@ -263,8 +359,14 @@ async fn set_active(app: AppState<'_>, id: String) -> Res<Boot> {
     let app = app.inner().clone();
     blocking(move || {
         let mut s = lock(&app.session);
+        lock(&app.tracker).idle()?;
         if s.config.installs.iter().any(|i| i.id == id) {
             s.target(&s.builds_offline(), Some(&id))?;
+            if let Some((running, stop)) = lock(&app.check).as_ref()
+                && running != &id
+            {
+                stop.store(true, Ordering::Release);
+            }
             s.config.active = Some(id);
             s.save()?;
         }
@@ -274,24 +376,146 @@ async fn set_active(app: AppState<'_>, id: String) -> Res<Boot> {
     .await
 }
 
-fn catalog_for(app: &App, refresh: bool) -> Arc<Catalog> {
-    if !refresh && let Some(c) = lock(&app.catalog).clone() {
-        return c;
+#[derive(Serialize)]
+struct CatalogView {
+    safety_warnings: std::collections::BTreeMap<String, String>,
+    #[serde(flatten)]
+    catalog: Arc<Catalog>,
+    source_status: Vec<SourceStatus>,
+}
+
+// Network waits must not block offline operations. A concurrent source/game change
+// invalidates the in-flight projection, but its validated HTTP cache is still useful.
+fn load_view(app: &App, mut mode: RefreshMode) -> CatalogView {
+    loop {
+        let (dirs, http, config, prior) = {
+            let s = lock(&app.session);
+            (
+                s.dirs.clone(),
+                s.engine.http.clone(),
+                s.config.clone(),
+                lock(&app.catalog).clone(),
+            )
+        };
+        let build = config.active_install().map(|i| i.build_id.as_str());
+        let (cat, source_status) = load_with(http.as_ref(), &dirs, &config, build, mode);
+        let safety_warnings =
+            aviary_core::framework_online::catalog_warnings(http.as_ref(), &dirs, &cat);
+        let current = lock(&app.session);
+        let mut published = lock(&app.catalog);
+        // Different projects may finish concurrently. Reproject once from disk
+        // when someone else published first so neither result is lost.
+        let unchanged = match (&prior, &*published) {
+            (None, None) => true,
+            (Some(a), Some(b)) => Arc::ptr_eq(a, b),
+            _ => false,
+        };
+        if unchanged
+            && current.config.sources == config.sources
+            && current.config.active_install().map(|i| i.build_id.as_str()) == build
+        {
+            let catalog = Arc::new(cat);
+            *published = Some(catalog.clone());
+            return CatalogView {
+                safety_warnings,
+                catalog,
+                source_status,
+            };
+        }
+        mode = RefreshMode::Snapshot;
     }
-    let c = Arc::new(lock(&app.session).catalog());
-    *lock(&app.catalog) = Some(c.clone());
-    c
+}
+
+fn catalog_for(app: &App) -> Arc<Catalog> {
+    let saved = lock(&app.catalog).clone();
+    saved.unwrap_or_else(|| load_view(app, RefreshMode::Snapshot).catalog)
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "snake_case")]
+enum CatalogMode {
+    Snapshot,
+    Due,
+    Releases,
+    Source,
+    SourceDue,
 }
 
 #[tauri::command]
-async fn catalog(app: AppState<'_>, refresh: bool) -> Res<Arc<Catalog>> {
+async fn mod_appearances(app: AppState<'_>) -> Res<std::collections::BTreeMap<String, Appearance>> {
     let app = app.inner().clone();
-    blocking(move || Ok(catalog_for(&app, refresh))).await
+    blocking(move || Ok(appearance::list(&lock(&app.session).dirs)?)).await
+}
+
+#[tauri::command]
+async fn mod_image(app: AppState<'_>, key: String) -> Res<Option<String>> {
+    let app = app.inner().clone();
+    blocking(move || {
+        let dirs = lock(&app.session).dirs.clone();
+        Ok(appearance::image(&dirs, &key)?)
+    })
+    .await
+}
+
+#[tauri::command]
+async fn save_mod_appearance(
+    app: AppState<'_>,
+    key: String,
+    patch: appearance::Patch,
+) -> Res<Appearance> {
+    let app = app.inner().clone();
+    blocking(move || {
+        if catalog_for(&app).get(&key).is_none() {
+            return Err(aviary_core::Error::Invalid("Unknown catalog entry".into()).into());
+        }
+        // Serialize partial edits without changing the catalog, package or active game.
+        Ok(appearance::save(&lock(&app.session).dirs, &key, patch)?)
+    })
+    .await
+}
+
+#[tauri::command]
+async fn catalog(
+    app: AppState<'_>,
+    mode: CatalogMode,
+    source_id: Option<String>,
+) -> Res<CatalogView> {
+    let app = app.inner().clone();
+    blocking(move || {
+        let id =
+            || source_id.ok_or_else(|| aviary_core::Error::Invalid("Missing source ID".into()));
+        let mode = match mode {
+            CatalogMode::Snapshot => RefreshMode::Snapshot,
+            CatalogMode::Due => RefreshMode::Due,
+            CatalogMode::Releases => RefreshMode::Releases,
+            CatalogMode::Source => RefreshMode::Source(id()?),
+            CatalogMode::SourceDue => RefreshMode::SourceDue(id()?),
+        };
+        Ok(load_view(&app, mode))
+    })
+    .await
+}
+
+#[tauri::command]
+async fn github_connection(
+    app: AppState<'_>,
+    action: String,
+    input: String,
+) -> Res<aviary_core::net::Connection> {
+    let http = lock(&app.session).engine.http.clone();
+    blocking(move || Ok(http.github(&action, &input)?)).await
+}
+
+#[tauri::command]
+async fn api_usage(app: AppState<'_>) -> Res<Vec<ApiUsage>> {
+    let app = app.inner().clone();
+    blocking(move || Ok(lock(&app.session).engine.http.usage())).await
 }
 
 /// Everything "My mods" shows for the active install.
 #[derive(Serialize)]
 struct Installed {
+    package_versions: std::collections::BTreeMap<String, String>,
     state: aviary_core::state::InstallState,
     foreign: Vec<aviary_core::engine::ForeignFile>,
     repair: aviary_core::engine::RepairReport,
@@ -318,6 +542,7 @@ async fn installed(app: AppState<'_>) -> Res<Option<Installed>> {
             s.engine.foreign(t)?
         };
         Ok(Some(Installed {
+            package_versions: s.package_versions(&t.install.id).unwrap_or_default(),
             state: s.engine.state(t)?,
             foreign,
             repair,
@@ -334,7 +559,7 @@ async fn installed(app: AppState<'_>) -> Res<Option<Installed>> {
 async fn plan_install(app: AppState<'_>, key: String, version: Option<String>) -> Res<InstallPlan> {
     let app = app.inner().clone();
     blocking(move || {
-        let cat = catalog_for(&app, false);
+        let cat = catalog_for(&app);
         let s = lock(&app.session);
         let builds = cat.builds.clone();
         let t = s.target(&builds, None)?;
@@ -363,7 +588,7 @@ async fn apply(
 ) -> Res<Report> {
     let app = app.inner().clone();
     blocking(move || {
-        let cat = catalog_for(&app, false);
+        let cat = catalog_for(&app);
         let s = lock(&app.session);
         let builds = cat.builds.clone();
         let t = s.target(&builds, None)?;
@@ -401,7 +626,7 @@ async fn update_mod(
 ) -> Res<Report> {
     let app = app.inner().clone();
     blocking(move || {
-        let cat = catalog_for(&app, false);
+        let cat = catalog_for(&app);
         let s = lock(&app.session);
         let builds = cat.builds.clone();
         let t = s.target(&builds, None)?;
@@ -412,26 +637,11 @@ async fn update_mod(
     .await
 }
 
-/// Places installed versions again whose list entry changed (run once per install after start).
-#[tauri::command]
-async fn refresh_installed(handle: AppHandle, app: AppState<'_>) -> Res<Report> {
-    let app = app.inner().clone();
-    blocking(move || {
-        let cat = catalog_for(&app, false);
-        let s = lock(&app.session);
-        let builds = cat.builds.clone();
-        let t = s.target(&builds, None)?;
-        let progress = progress_emitter(handle);
-        Ok(s.engine.refresh_installed(t, &cat, &progress)?)
-    })
-    .await
-}
-
 #[tauri::command]
 async fn previous_version(app: AppState<'_>, key: String) -> Res<Option<String>> {
     let app = app.inner().clone();
     blocking(move || {
-        let cat = catalog_for(&app, false);
+        let cat = catalog_for(&app);
         let s = lock(&app.session);
         let builds = cat.builds.clone();
         let t = s.target(&builds, None)?;
@@ -511,7 +721,7 @@ async fn switch_list(app: AppState<'_>, name: String) -> Res<Report> {
 async fn export_list(app: AppState<'_>, name: String) -> Res<String> {
     let app = app.inner().clone();
     blocking(move || {
-        let cat = catalog_for(&app, false);
+        let cat = catalog_for(&app);
         with_target(&app, |s, t| {
             let view = s.engine.lists(t)?;
             let list = view
@@ -541,7 +751,7 @@ async fn import_preview(app: AppState<'_>, text: String) -> Res<ImportPreview> {
     let app = app.inner().clone();
     blocking(move || {
         let list = aviary_core::lists::decode(&text)?;
-        let cat = catalog_for(&app, true);
+        let cat = catalog_for(&app);
         with_target(&app, |s, t| {
             let state = s.engine.state(t)?;
             Ok(aviary_core::lists::preview(
@@ -578,7 +788,7 @@ async fn launch_program(app: AppState<'_>, key: String, index: usize) -> Res<()>
 async fn run_installer(app: AppState<'_>, key: String, uninstall: bool) -> Res<Option<i32>> {
     let app = app.inner().clone();
     blocking(move || {
-        let cat = catalog_for(&app, false);
+        let cat = catalog_for(&app);
         let s = lock(&app.session);
         let builds = cat.builds.clone();
         let t = s.target(&builds, None)?;
@@ -602,7 +812,7 @@ async fn extra_plan(
 ) -> Res<aviary_core::extras::ExtraPlan> {
     let app = app.inner().clone();
     blocking(move || {
-        let cat = catalog_for(&app, false);
+        let cat = catalog_for(&app);
         let s = lock(&app.session);
         let builds = cat.builds.clone();
         let t = s.target(&builds, None)?;
@@ -631,7 +841,7 @@ async fn install_extra(handle: AppHandle, app: AppState<'_>, key: String, id: St
     app.extra_stop.store(false, Ordering::SeqCst);
     let app2 = app.clone();
     let r = blocking(move || {
-        let cat = catalog_for(&app2, false);
+        let cat = catalog_for(&app2);
         let (engine, install) = {
             let s = lock(&app2.session);
             let install = s.target(&cat.builds, None)?.install.clone();
@@ -700,13 +910,399 @@ fn spawn(p: &aviary_core::engine::RunProgram) -> Res<std::process::Child> {
     })
 }
 
+// The first inventory can race the library's initial catalog request. Use the
+// local snapshot so that manual file matching always sees cached sources.
 #[tauri::command]
-async fn set_foreign_enabled(app: AppState<'_>, path: String, enabled: bool) -> Res<()> {
+async fn framework_scan(app: AppState<'_>, install_id: String) -> Res<FrameworkReport> {
+    let app = app.inner().clone();
+    blocking(move || {
+        let catalog = catalog_for(&app);
+        let session = scan_session(&app);
+        let revision = app.keys.begin();
+        let mut report = frameworks::scan(&session, &install_id, Some(&catalog))?;
+        let s = lock(&app.session);
+        aviary_core::locations::require(&s, &install_id, &report.fingerprint)?;
+        if lock(&app.tracker).idle().is_ok()
+            && aviary_core::inventory::expire_absent(&s, &install_id, &report.inventory).is_err()
+        {
+            report.inventory.warnings.push("reviewed-conflicts".into());
+        }
+        frameworks::launches::reconcile(&s, &mut report, None);
+        app.keys.publish(&s, &mut report, revision);
+        Ok(report)
+    })
+    .await
+}
+
+#[derive(Clone, Serialize)]
+struct CheckProgress<'a> {
+    install_id: &'a str,
+    done: usize,
+    total: usize,
+}
+
+fn resource_root(handle: &AppHandle) -> PathBuf {
+    handle
+        .path()
+        .resource_dir()
+        .map(|p| p.join("diagnostics"))
+        .unwrap_or_default()
+}
+
+#[tauri::command]
+async fn diagnostic_results(
+    handle: AppHandle,
+    app: AppState<'_>,
+    install_id: String,
+) -> Res<Diagnostics> {
+    let app = app.inner().clone();
+    blocking(move || {
+        let inspector = Inspector::open(&lock(&app.session), &install_id, resource_root(&handle))?;
+        Ok(inspector.results())
+    })
+    .await
+}
+
+async fn perform_check(
+    handle: AppHandle,
+    app: AppState<'_>,
+    id: String,
+    op: Operation,
+) -> Res<Diagnostics> {
+    let app = app.inner().clone();
+    let stop = Arc::new(AtomicBool::new(false));
+    {
+        let mut current = lock(&app.check);
+        if current.is_some() {
+            return Err("Another diagnostic check is running.".to_owned().into());
+        }
+        *current = Some((id.clone(), stop.clone()));
+    }
+    let state = app.clone();
+    let result = blocking(move || {
+        let inspector = Inspector::open(&lock(&state.session), &id, resource_root(&handle))?;
+        let progress = |done, total| {
+            let _ = handle.emit(
+                "diagnostic-progress",
+                CheckProgress {
+                    install_id: &id,
+                    done,
+                    total,
+                },
+            );
+        };
+        let result = inspector.run(op, &stop, &progress)?;
+        if lock(&state.session).config.active.as_ref() != Some(&id) {
+            return Err("The active game changed.".to_owned().into());
+        }
+        Ok(result)
+    })
+    .await;
+    *lock(&app.check) = None;
+    result
+}
+
+#[tauri::command]
+fn cancel_diagnostics(app: AppState<'_>, install_id: String) {
+    if let Some((id, stop)) = lock(&app.check).as_ref()
+        && id == &install_id
+    {
+        stop.store(true, Ordering::Release);
+    }
+}
+
+#[tauri::command]
+async fn run_vise_diagnostics(
+    handle: AppHandle,
+    app: AppState<'_>,
+    install_id: String,
+) -> Res<Diagnostics> {
+    perform_check(handle, app, install_id, Operation::Doctor).await
+}
+
+#[tauri::command]
+async fn validate_luau_script(
+    handle: AppHandle,
+    app: AppState<'_>,
+    install_id: String,
+    path: String,
+) -> Res<Diagnostics> {
+    perform_check(handle, app, install_id, Operation::One(path)).await
+}
+
+#[tauri::command]
+async fn validate_all_luau_scripts(
+    handle: AppHandle,
+    app: AppState<'_>,
+    install_id: String,
+) -> Res<Diagnostics> {
+    perform_check(handle, app, install_id, Operation::All).await
+}
+
+#[tauri::command]
+async fn framework_logs(app: AppState<'_>, install_id: String) -> Res<Vec<LogLine>> {
+    let app = app.inner().clone();
+    blocking(move || Ok(frameworks::logs(&lock(&app.session), &install_id)?)).await
+}
+
+#[tauri::command]
+async fn framework_rules(app: AppState<'_>) -> Res<FrameworkRules> {
+    let app = app.inner().clone();
+    blocking(move || Ok(framework_rules::load(&lock(&app.session).dirs)?.0)).await
+}
+
+#[tauri::command]
+async fn framework_releases(
+    app: AppState<'_>,
+    online: bool,
+    only: Option<String>,
+    install_id: Option<String>,
+) -> Res<Vec<FrameworkRelease>> {
+    let app = app.inner().clone();
+    blocking(move || {
+        let (dirs, build, http) = {
+            let session = lock(&app.session);
+            (
+                session.dirs.clone(),
+                session.install(install_id.as_deref())?.build_id.clone(),
+                session.engine.http.clone(),
+            )
+        };
+        Ok(framework_online::releases(
+            http.as_ref(),
+            &dirs,
+            &build,
+            online,
+            only.as_deref(),
+        )?)
+    })
+    .await
+}
+
+#[tauri::command]
+async fn release_notes_page(
+    app: AppState<'_>,
+    url: String,
+    page: u32,
+    include_installer: bool,
+) -> Res<aviary_core::catalog::NotesPage> {
+    let app = app.inner().clone();
+    blocking(move || {
+        let s = scan_session(&app);
+        Ok(aviary_core::catalog::release_notes_page(
+            s.engine.http.as_ref(),
+            &s.dirs,
+            &url,
+            page,
+            include_installer,
+        )?)
+    })
+    .await
+}
+
+#[tauri::command]
+async fn package_guidance(
+    app: AppState<'_>,
+    id: Option<String>,
+    release: String,
+) -> Res<(
+    Option<aviary_core::packages::PackageGuidance>,
+    framework_online::guidance::Guide,
+)> {
+    let app = app.inner().clone();
+    blocking(move || {
+        let s = scan_session(&app);
+        let guide = id.map(|id| s.package_guidance(&id)).transpose()?;
+        Ok((
+            guide,
+            framework_online::guidance::parse(
+                &release[..release.floor_char_boundary(release.len().min(512 * 1024))],
+            ),
+        ))
+    })
+    .await
+}
+
+#[tauri::command]
+async fn set_package_method(
+    app: AppState<'_>,
+    id: String,
+    digest: String,
+    method: String,
+    future: bool,
+) -> Res<()> {
+    let app = app.inner().clone();
+    blocking(move || Ok(lock(&app.session).set_package_method(&id, &digest, &method, future)?))
+        .await
+}
+
+#[tauri::command]
+async fn author_requirements(
+    app: AppState<'_>,
+    url: String,
+    online: bool,
+) -> Res<Option<AuthorRequirements>> {
+    let app = app.inner().clone();
+    blocking(move || {
+        let (dirs, http) = {
+            let s = lock(&app.session);
+            (s.dirs.clone(), s.engine.http.clone())
+        };
+        Ok(framework_online::requirements(
+            http.as_ref(),
+            &dirs,
+            &url,
+            online,
+        )?)
+    })
+    .await
+}
+
+#[tauri::command]
+async fn download_framework(
+    handle: AppHandle,
+    app: AppState<'_>,
+    id: String,
+    version: String,
+) -> Res<PackageInfo> {
+    let app = app.inner().clone();
+    blocking(move || {
+        let progress = progress_emitter(handle);
+        Ok(framework_online::download(
+            &lock(&app.session),
+            &id,
+            &version,
+            &progress,
+        )?)
+    })
+    .await
+}
+
+#[tauri::command]
+async fn manage_scan(app: AppState<'_>, install_id: String) -> Res<Vec<ManagedItem>> {
+    let app = app.inner().clone();
+    blocking(move || {
+        let catalog = catalog_for(&app);
+        let s = scan_session(&app);
+        let builds = s.builds_offline();
+        let target = s.target(&builds, None)?;
+        if target.install.id != install_id {
+            return Err("The active game changed. Refresh the file list."
+                .to_string()
+                .into());
+        }
+        Ok(s.manage_scan(target, &catalog)?)
+    })
+    .await
+}
+
+#[tauri::command]
+async fn save_match(
+    app: AppState<'_>,
+    fingerprint: Option<String>,
+    install_id: String,
+    path: String,
+    sha256: String,
+    link: Option<ModLink>,
+) -> Res<()> {
     let app = app.inner().clone();
     blocking(move || {
         let s = lock(&app.session);
+        if let Some(ref stamp) = fingerprint {
+            aviary_core::locations::require(&s, &install_id, stamp)?;
+        }
+        Ok(s.save_match(&install_id, &path, &sha256, link)?)
+    })
+    .await
+}
+
+#[tauri::command]
+async fn save_project_match(
+    app: AppState<'_>,
+    fingerprint: Option<String>,
+    install_id: String,
+    project: String,
+    files: Vec<ProjectFile>,
+    link: Option<ModLink>,
+) -> Res<()> {
+    let app = app.inner().clone();
+    blocking(move || {
+        let s = lock(&app.session);
+        if let Some(ref stamp) = fingerprint {
+            aviary_core::locations::require(&s, &install_id, stamp)?;
+        }
+        Ok(s.save_project_match(&install_id, &project, &files, link)?)
+    })
+    .await
+}
+
+#[tauri::command]
+async fn save_package_version(
+    app: AppState<'_>,
+    install_id: String,
+    key: String,
+    version: Option<String>,
+) -> Res<()> {
+    let app = app.inner().clone();
+    blocking(move || Ok(lock(&app.session).save_package_version(&install_id, &key, version)?)).await
+}
+
+#[tauri::command]
+async fn save_version(
+    app: AppState<'_>,
+    fingerprint: Option<String>,
+    install_id: String,
+    path: String,
+    sha256: String,
+    version: Option<String>,
+) -> Res<()> {
+    let app = app.inner().clone();
+    blocking(move || {
+        let s = lock(&app.session);
+        if let Some(ref stamp) = fingerprint {
+            aviary_core::locations::require(&s, &install_id, stamp)?;
+        }
+        Ok(s.save_version(&install_id, &path, &sha256, version)?)
+    })
+    .await
+}
+
+#[tauri::command]
+async fn search_projects(app: AppState<'_>, host: String, query: String) -> Res<Vec<ProjectHit>> {
+    let http = lock(&app.session).engine.http.clone();
+    blocking(move || Ok(project::search(http.as_ref(), &host, &query)?)).await
+}
+
+#[tauri::command]
+async fn project_info(app: AppState<'_>, url: String) -> Res<ProjectInfo> {
+    let (dirs, http) = {
+        let s = lock(&app.session);
+        (s.dirs.clone(), s.engine.http.clone())
+    };
+    blocking(move || Ok(project::cached_info(http.as_ref(), &dirs, &url)?)).await
+}
+
+#[tauri::command]
+async fn set_foreign_enabled(
+    app: AppState<'_>,
+    fingerprint: Option<String>,
+    install_id: String,
+    path: String,
+    enabled: bool,
+) -> Res<()> {
+    let app = app.inner().clone();
+    blocking(move || {
+        let s = lock(&app.session);
+        if let Some(ref stamp) = fingerprint {
+            aviary_core::locations::require(&s, &install_id, stamp)?;
+        }
+        let tracker = lock(&app.tracker);
+        tracker.idle()?;
         let builds = s.builds_offline();
         let t = s.target(&builds, None)?;
+        if t.install.id != install_id {
+            return Err("The active game changed. Rescan files.".to_owned().into());
+        }
         Ok(s.engine.set_foreign_enabled(t, &path, enabled)?)
     })
     .await
@@ -733,7 +1329,7 @@ async fn safe_mode(app: AppState<'_>, on: bool) -> Res<()> {
 async fn fix(handle: AppHandle, app: AppState<'_>, key: String) -> Res<Report> {
     let app = app.inner().clone();
     blocking(move || {
-        let cat = catalog_for(&app, false);
+        let cat = catalog_for(&app);
         let s = lock(&app.session);
         let builds = cat.builds.clone();
         let t = s.target(&builds, None)?;
@@ -746,14 +1342,25 @@ async fn fix(handle: AppHandle, app: AppState<'_>, key: String) -> Res<Report> {
 /// Starts the game: the build's own launcher, or Americas Launcher for a build it set up. `false` when
 /// neither is known.
 #[tauri::command]
-async fn play(handle: AppHandle, app: AppState<'_>) -> Res<bool> {
-    let app = app.inner().clone();
-    let target = blocking(move || {
+async fn play(
+    handle: AppHandle,
+    app: AppState<'_>,
+    normal: Option<bool>,
+) -> Res<(bool, Vec<String>)> {
+    let runtime = app.inner().clone();
+    let app = runtime.clone();
+    let (target, id, alongside, watch) = blocking(move || {
         let s = lock(&app.session);
         let builds = s.builds_offline();
         let t = s.target(&builds, None)?;
         s.engine.guard(t).map_err(UiError::from)?;
-        Ok(s.play_target(t))
+        let normal = normal == Some(true)
+            && s.engine.state(t)?.safe_mode.is_none()
+            && lock(&app.tracker).idle().is_ok();
+        let watch = normal
+            .then(|| frameworks::launches::Watch::begin(&s, &t.install.id))
+            .flatten();
+        Ok((s.play_target(t), t.install.id.clone(), normal, watch))
     })
     .await?;
     match target {
@@ -762,9 +1369,26 @@ async fn play(handle: AppHandle, app: AppState<'_>) -> Res<bool> {
                 .opener()
                 .open_path(p.to_string_lossy(), None::<&str>)
                 .map_err(|e| UiError::from(e.to_string()))?;
-            Ok(true)
+            if let Some(w) = watch {
+                portable::watch(runtime.clone(), w, id.clone());
+            }
+            let issues = if alongside {
+                blocking(move || {
+                    let s = lock(&runtime.session);
+                    if lock(&runtime.tracker).idle().is_err() {
+                        return Ok(vec!["VIsta".to_string()]);
+                    }
+                    Ok(lock(&runtime.portable)
+                        .alongside(&s, &id)
+                        .unwrap_or_else(|_| vec!["VIsta".to_string()]))
+                })
+                .await?
+            } else {
+                vec![]
+            };
+            Ok((true, issues))
         }
-        None => Ok(false),
+        None => Ok((false, vec![])),
     }
 }
 
@@ -793,9 +1417,11 @@ async fn open_mods_folder(handle: AppHandle, app: AppState<'_>) -> Res<()> {
 /// content from mod lists cannot open arbitrary sites.
 #[tauri::command]
 fn open_link(handle: AppHandle, url: String) -> Res<()> {
-    if !aviary_core::forge::trusted_web(&url) {
+    if !aviary_core::forge::trusted_web(&url) && aviary_core::portwatch::fragment(&url).is_none() {
         return Err(UiError {
             kind: "invalid".into(),
+            network: None,
+            limit_mib: None,
             detail: "only links to GitHub and the mod hosts GTA VIsta knows can be opened".into(),
         });
     }
@@ -807,6 +1433,8 @@ fn open_link(handle: AppHandle, url: String) -> Res<()> {
 
 #[derive(Serialize)]
 struct SourceView {
+    project: Option<String>,
+    added_at: Option<String>,
     id: String,
     name: String,
     kind: String,
@@ -817,6 +1445,8 @@ struct SourceView {
 
 fn sources_view(s: &Session) -> Vec<SourceView> {
     let mut v = vec![SourceView {
+        project: None,
+        added_at: None,
         id: OFFICIAL_ID.into(),
         name: "GTA VIsta".into(),
         kind: "official".into(),
@@ -825,7 +1455,9 @@ fn sources_view(s: &Session) -> Vec<SourceView> {
         removable: false,
     }];
     for src in &s.config.sources {
+        let project = src.repository().filter(|r| !r.is_github());
         let (kind, detail) = match &src.kind {
+            SourceKind::Registry { url, .. } if project.is_some() => ("gitea", url.clone()),
             SourceKind::Registry { url, public_key } => (
                 if public_key.is_some() {
                     "registry_signed"
@@ -837,8 +1469,12 @@ fn sources_view(s: &Session) -> Vec<SourceView> {
             SourceKind::Github { owner, repo } => ("github", format!("github.com/{owner}/{repo}")),
         };
         v.push(SourceView {
+            project: src.repository().map(|repo| repo.web()),
+            added_at: src.added_at.clone(),
             id: src.id.clone(),
-            name: src.name.clone(),
+            name: project
+                .map(|r| format!("{}/{}", r.owner, r.name))
+                .unwrap_or_else(|| src.name.clone()),
             kind: kind.into(),
             detail,
             enabled: src.enabled,
@@ -846,6 +1482,23 @@ fn sources_view(s: &Session) -> Vec<SourceView> {
         });
     }
     v
+}
+
+#[tauri::command]
+async fn repositories(app: AppState<'_>) -> Res<Vec<RepositoryLinks>> {
+    let app = app.inner().clone();
+    blocking(move || Ok(lock(&app.session).config.repositories())).await
+}
+
+#[tauri::command]
+async fn set_repositories(app: AppState<'_>, links: RepositoryLinks) -> Res<Vec<RepositoryLinks>> {
+    let app = app.inner().clone();
+    blocking(move || {
+        let mut session = lock(&app.session);
+        session.set_repositories(links)?;
+        Ok(session.config.repositories())
+    })
+    .await
 }
 
 #[tauri::command]
@@ -862,45 +1515,113 @@ async fn add_source(
 ) -> Res<Vec<SourceView>> {
     let app = app.inner().clone();
     blocking(move || {
-        let url = url.trim().to_string();
-        let src = if url.contains("github.com/") && !url.ends_with(".json") {
-            github_source_from_url(&url)?
-        } else {
-            if !url.starts_with("https://") {
-                return Err(aviary_core::Error::Invalid(
-                    "the link must start with https://".into(),
-                )
-                .into());
-            }
-            SourceConfig {
-                id: format!(
-                    "list-{}",
-                    &aviary_core::crypto::sha256_bytes(url.as_bytes())[..8]
-                ),
-                name: url
-                    .trim_start_matches("https://")
-                    .split('/')
-                    .next()
-                    .unwrap_or("list")
-                    .to_string(),
-                kind: SourceKind::Registry {
-                    url,
-                    public_key: public_key.filter(|k| !k.trim().is_empty()),
-                },
-                enabled: true,
-            }
-        };
-        let mut s = lock(&app.session);
-        if !s.config.sources.iter().any(|x| x.id == src.id) {
-            s.config.sources.push(src);
-            s.save()?;
+        // The CLI also supports local file indexes for tests. Desktop links must be HTTPS.
+        if url.trim().starts_with("file://") {
+            return Err(aviary_core::Error::Invalid("use an HTTPS source URL".into()).into());
         }
+        let src = source_from_url(&url, public_key)?;
+        let mut s = lock(&app.session);
+        let id = src.id.clone();
+        let mut config = s.config.clone();
+        if !config.add_source(src) {
+            return Ok(sources_view(&s));
+        }
+        config.save(&s.dirs.config_file())?;
+        s.config = config;
         *lock(&app.catalog) = None;
-        Ok(sources_view(&s))
+        drop(s);
+        load_view(&app, RefreshMode::SourceDue(id));
+        Ok(sources_view(&lock(&app.session)))
     })
     .await
 }
 
+#[tauri::command]
+async fn project_decision(
+    app: AppState<'_>,
+    install_id: String,
+    request: aviary_core::installation::review::Request,
+) -> Res<()> {
+    let app = app.inner().clone();
+    blocking(move || {
+        let s = lock(&app.session);
+        let tracker = lock(&app.tracker);
+        tracker.idle()?;
+        let cat = lock(&app.catalog);
+        let cat = cat
+            .as_ref()
+            .ok_or_else(|| UiError::from("Refresh the catalog first.".to_string()))?;
+        if matches!(request.decision.action.as_str(), "confirm" | "identify") {
+            let source = request
+                .catalog_key
+                .as_ref()
+                .and_then(|k| cat.get(k))
+                .map(|m| &m.source_id);
+            let (snapshot, status) = load_with(
+                s.engine.http.as_ref(),
+                &s.dirs,
+                &s.config,
+                s.config.active_install().map(|i| i.build_id.as_str()),
+                RefreshMode::Snapshot,
+            );
+            if !status
+                .iter()
+                .any(|r| Some(&r.source_id) == source && !r.stale)
+                || request
+                    .catalog_key
+                    .as_ref()
+                    .and_then(|k| snapshot.get(k))
+                    .and_then(|m| m.entry.latest())
+                    != request.latest.as_ref()
+            {
+                return Err("Refresh the release before confirming it."
+                    .to_string()
+                    .into());
+            }
+        }
+        Ok(aviary_core::installation::review::save(
+            &s,
+            &install_id,
+            cat,
+            request,
+        )?)
+    })
+    .await
+}
+#[tauri::command]
+async fn source_decision(
+    app: AppState<'_>,
+    id: String,
+    occurrence: u64,
+    action: String,
+) -> Res<()> {
+    let s = lock(&app.session);
+    if !(id == OFFICIAL_ID || s.config.sources.iter().any(|v| v.id == id)) || action == "reset" {
+        return Err("Unknown source".to_string().into());
+    }
+    let snapshot = if aviary_core::catalog::review::needs_snapshot(&s.dirs, &id) {
+        load_with(
+            s.engine.http.as_ref(),
+            &s.dirs,
+            &s.config,
+            s.config.active_install().map(|i| i.build_id.as_str()),
+            RefreshMode::Snapshot,
+        )
+        .1
+        .into_iter()
+        .find(|v| v.source_id == id)
+        .map(|v| v.review)
+    } else {
+        None
+    };
+    Ok(aviary_core::catalog::review::act_with_snapshot(
+        &s.dirs,
+        &id,
+        occurrence,
+        &action,
+        snapshot.as_ref(),
+    )?)
+}
 #[tauri::command]
 async fn set_source(
     app: AppState<'_>,
@@ -912,36 +1633,166 @@ async fn set_source(
     blocking(move || {
         let mut s = lock(&app.session);
         if remove {
+            aviary_core::catalog::review::act(&s.dirs, &id, 0, "reset")?;
             s.config.sources.retain(|x| x.id != id);
         } else if let Some(e) = enabled
             && let Some(src) = s.config.sources.iter_mut().find(|x| x.id == id)
         {
+            if src.enabled == e {
+                return Ok(sources_view(&s));
+            }
             src.enabled = e;
         }
         s.save()?;
         *lock(&app.catalog) = None;
-        Ok(sources_view(&s))
+        drop(s);
+        if !remove && enabled == Some(true) {
+            load_view(&app, RefreshMode::SourceDue(id));
+        }
+        Ok(sources_view(&lock(&app.session)))
     })
     .await
 }
 
 #[derive(Serialize)]
 struct Storage {
+    applications: PathBuf,
     library_bytes: u64,
+    downloads: PathBuf,
+    staging: PathBuf,
+}
+
+fn storage_info(s: &Session) -> Storage {
+    Storage {
+        library_bytes: aviary_core::library::size(&s.dirs),
+        downloads: s.storage_path(Folder::Downloads),
+        staging: s.storage_path(Folder::Staging),
+        applications: s.storage_path(Folder::Applications),
+    }
+}
+
+#[tauri::command]
+async fn packages(app: AppState<'_>) -> Res<Vec<PackageInfo>> {
+    let app = app.inner().clone();
+    blocking(move || Ok(lock(&app.session).packages())).await
+}
+
+/// A repository can replace an asset without changing the tag. The client's
+/// selection only guards against drift. The catalog supplies all transfer inputs.
+fn check_selection(catalog: &Catalog, key: &str, tag: &str, asset: &Asset) -> Res<()> {
+    if catalog
+        .get(key)
+        .and_then(|m| m.entry.version(tag))
+        .is_some_and(|release| release.available && release.asset == *asset)
+    {
+        Ok(())
+    } else {
+        Err(
+            "This release changed. Review the selected file and try again."
+                .to_string()
+                .into(),
+        )
+    }
+}
+
+fn check_identity(
+    cat: &Catalog,
+    key: &str,
+    tag: &str,
+    identity: &Option<aviary_core::model::ReleaseIdentity>,
+) -> Res<()> {
+    if cat
+        .get(key)
+        .and_then(|m| m.entry.version(tag))
+        .is_some_and(|v| v.identity == *identity)
+    {
+        Ok(())
+    } else {
+        Err("The release changed. Refresh before downloading."
+            .to_string()
+            .into())
+    }
+}
+#[tauri::command]
+async fn download_mod(
+    handle: AppHandle,
+    app: AppState<'_>,
+    key: String,
+    version: String,
+    asset: Asset,
+    identity: Option<aviary_core::model::ReleaseIdentity>,
+) -> Res<PackageInfo> {
+    let app = app.inner().clone();
+    blocking(move || {
+        let catalog = catalog_for(&app);
+        check_selection(&catalog, &key, &version, &asset)?;
+        check_identity(&catalog, &key, &version, &identity)?;
+        let progress = progress_emitter(handle);
+        Ok(lock(&app.session).download_mod(&catalog, &key, &version, &progress)?)
+    })
+    .await
+}
+
+#[tauri::command]
+async fn stage_download(app: AppState<'_>, id: String) -> Res<PackageInfo> {
+    let app = app.inner().clone();
+    blocking(move || Ok(lock(&app.session).stage_download(&id)?)).await
+}
+
+#[tauri::command]
+async fn confirm_large_stage(app: AppState<'_>, id: String, digest: String) -> Res<PackageInfo> {
+    let app = app.inner().clone();
+    blocking(move || Ok(lock(&app.session).confirm_large_stage(&id, &digest)?)).await
+}
+
+#[tauri::command]
+async fn dismiss_large_stage(app: AppState<'_>, id: String, digest: String) -> Res<()> {
+    let app = app.inner().clone();
+    blocking(move || {
+        lock(&app.session).dismiss_large_stage(&id, &digest);
+        Ok(())
+    })
+    .await
+}
+
+#[tauri::command]
+async fn set_storage(app: AppState<'_>, folder: Folder, path: Option<PathBuf>) -> Res<Storage> {
+    let app = app.inner().clone();
+    blocking(move || {
+        let mut s = lock(&app.session);
+        s.set_storage(folder, path)?;
+        Ok(storage_info(&s))
+    })
+    .await
+}
+
+#[tauri::command]
+async fn open_storage(handle: AppHandle, app: AppState<'_>, folder: Folder) -> Res<()> {
+    let app = app.inner().clone();
+    let path = blocking(move || Ok(lock(&app.session).storage_folder(folder)?)).await?;
+    handle
+        .opener()
+        .open_path(path.to_string_lossy(), None::<&str>)
+        .map_err(|e| UiError::from(e.to_string()))
+}
+
+#[tauri::command]
+async fn open_package(handle: AppHandle, app: AppState<'_>, id: String, folder: Folder) -> Res<()> {
+    let app = app.inner().clone();
+    let path = blocking(move || Ok(lock(&app.session).package_folder(&id, folder)?)).await?;
+    handle
+        .opener()
+        .open_path(path.to_string_lossy(), None::<&str>)
+        .map_err(|e| UiError::from(e.to_string()))
 }
 
 #[tauri::command]
 async fn storage(app: AppState<'_>) -> Res<Storage> {
     let app = app.inner().clone();
-    blocking(move || {
-        Ok(Storage {
-            library_bytes: aviary_core::library::size(&lock(&app.session).dirs),
-        })
-    })
-    .await
+    blocking(move || Ok(storage_info(&lock(&app.session)))).await
 }
 
-/// Removes downloaded copies that no install uses any more.
+/// Only prune the legacy installation cache. Player downloads and stages always survive.
 #[tauri::command]
 async fn clean_up(app: AppState<'_>) -> Res<Storage> {
     let app = app.inner().clone();
@@ -970,10 +1821,7 @@ async fn clean_up(app: AppState<'_>) -> Res<Storage> {
                 let _ = std::fs::remove_dir(e.path());
             }
         }
-        let _ = aviary_core::archive::remove_tree(&s.dirs.downloads());
-        Ok(Storage {
-            library_bytes: aviary_core::library::size(&s.dirs),
-        })
+        Ok(storage_info(&s))
     })
     .await
 }
@@ -991,7 +1839,8 @@ async fn diagnostics(app: AppState<'_>) -> Res<String> {
         );
         out.push_str(&format!(
             "Language: {:?}, theme: {}\n",
-            s.config.language, s.config.theme
+            Some("en"),
+            s.config.theme
         ));
         out.push_str(&format!(
             "Americas Launcher import: {:?}\n\nGames:\n",
@@ -1059,6 +1908,7 @@ pub fn run() {
             std::process::exit(1);
         }
     };
+    let _ = session.engine.http.github("restore", "");
     let logs = session.dirs.logs();
     let state = Arc::new(App {
         session: Mutex::new(session),
@@ -1067,6 +1917,12 @@ pub fn run() {
         links: Mutex::new(links_in(&std::env::args().collect::<Vec<_>>())),
         extra_stop: Arc::new(AtomicBool::new(false)),
         extra_busy: AtomicBool::new(false),
+        check: Mutex::new(None),
+        installer: Mutex::new(()),
+        tracker: Mutex::default(),
+        portable: Mutex::default(),
+        keys: Default::default(),
+        watch_epoch: Default::default(),
     });
 
     tauri::Builder::default()
@@ -1112,12 +1968,16 @@ pub fn run() {
             remove_install,
             set_active,
             catalog,
+            mod_appearances,
+            mod_image,
+            save_mod_appearance,
+            github_connection,
+            api_usage,
             installed,
             plan_install,
             apply,
             set_enabled,
             update_mod,
-            refresh_installed,
             previous_version,
             uninstall,
             launch_program,
@@ -1135,16 +1995,84 @@ pub fn run() {
             install_extra,
             cancel_extra,
             remove_extra,
+            framework_scan,
+            inventory::review_duplicate,
+            key_bindings::scan_key_bindings,
+            key_bindings::review_key_binding,
+            key_bindings::change_binding,
+            key_bindings::binding_readme,
+            key_bindings::binding_export,
+            key_bindings::binding_folder,
+            portable::portable_list,
+            portable::portable_change,
+            portable::portable_launch,
+            portable::portable_folder,
+            preview22::select_release,
+            preview22::game_locations,
+            preview22::save_location,
+            preview22::open_location,
+            preview22::open_launcher,
+            preview22::compare_installations,
+            preview22::restore_links,
+            preview22::repair_link,
+            preview22::portwatch_view,
+            preview22::portwatch_link,
+            preview22::portwatch_image,
+            installation::installation_report,
+            installation::tracking_state,
+            installation::tracking_start,
+            installation::tracking_finish,
+            installation::tracking_cancel,
+            installation::tracking_review,
+            installation::tracking_save,
+            framework_setup::framework_packages,
+            framework_setup::open_framework_package,
+            framework_setup::stage_framework_package,
+            framework_setup::run_vise_installer,
+            diagnostic_results,
+            run_vise_diagnostics,
+            validate_luau_script,
+            validate_all_luau_scripts,
+            cancel_diagnostics,
+            framework_logs,
+            framework_rules,
+            framework_releases,
+            author_requirements,
+            package_guidance,
+            release_notes_page,
+            set_package_method,
+            download_framework,
+            manage_scan,
+            save_match,
+            save_project_match,
+            save_version,
+            save_package_version,
+            search_projects,
+            project_info,
             set_foreign_enabled,
             safe_mode,
             fix,
             play,
             open_mods_folder,
             open_link,
+            repositories,
+            set_repositories,
             sources,
             add_source,
             set_source,
+            source_decision,
+            project_decision,
             storage,
+            set_storage,
+            open_storage,
+            packages,
+            download_mod,
+            local_import::local_release,
+            local_import::local_framework,
+            stage_download,
+            confirm_large_stage,
+            dismiss_large_stage,
+            open_package,
             clean_up,
             diagnostics,
         ])
@@ -1157,14 +2085,131 @@ mod tests {
     use super::*;
 
     #[test]
-    fn accepts_our_own_protocol_only() {
+    fn wire_contract_keeps_safe_details_and_distinguishes_forbidden() {
+        let http = NetworkError {
+            host: "api.github.com".into(),
+            resource: "core".into(),
+            status: Some(403),
+            kind: "forbidden".into(),
+            retry_at: None,
+            detail: "Access denied".into(),
+        };
+        let error = UiError::from(aviary_core::Error::Http(http));
+        let body = serde_json::to_value(&error).unwrap();
+        assert_eq!(body["kind"], "forbidden");
+        assert_eq!(body["network"]["status"], 403);
+        assert!(body["network"]["retry_at"].is_null());
+        assert!(matches!(
+            serde_json::from_str::<CatalogMode>(r#""source_due""#).unwrap(),
+            CatalogMode::SourceDue
+        ));
+
+        let tmp = tempfile::tempdir().unwrap();
+        let dirs = aviary_core::paths::DataDirs::new(tmp.path());
+        let (cat, source_status) = load_with(
+            &aviary_core::net::Net::new().unwrap(),
+            &dirs,
+            &Default::default(),
+            None,
+            RefreshMode::Snapshot,
+        );
+        let body = serde_json::to_value(CatalogView {
+            safety_warnings: Default::default(),
+            catalog: Arc::new(cat),
+            source_status,
+        })
+        .unwrap();
+        assert!(body["mods"].is_array());
+        assert!(body["problems"].as_array().unwrap().is_empty());
+        assert_eq!(body["source_status"][0]["source_id"], OFFICIAL_ID);
+        assert_eq!(body["source_status"][0]["next_due_at"], 0);
+    }
+
+    #[test]
+    fn accepts_our_mod_links_and_skips_hidden_lists_before_limiting_the_queue() {
         let args = [
             "gtavista.exe",
             "aviary://mod/legacy",
             "gtavista://mod/test",
             "GTAVISTA://list/12345678",
+            "gtavista://list/other-list",
+            "gtavista://LiSt/disabled",
+            "gtavista://list/another",
+            "GTAVISTA://MOD/next",
+            "gtavista://mod/third",
+            "gtavista://mod/fourth",
+            "gtavista://mod/fifth",
         ];
-        assert_eq!(links_in(&args.map(String::from)), &args[2..]);
+        assert_eq!(
+            links_in(&args.map(String::from)),
+            [args[2], args[7], args[8], args[9]]
+        );
+    }
+
+    #[test]
+    fn changing_release_asset_invalidates_the_download_selection() {
+        let entry = serde_json::from_value(serde_json::json!({
+            "schema":1,"id":"demo","name":"Test","author":"Author",
+            "homepage":"https://github.com/owner/demo","summary":{"en":"Example"},
+            "versions":[{"version":"1.0","install":[],"asset":{
+                "url":"https://example.com/example.zip","sha256":"", "size":123
+            }}]
+        }))
+        .unwrap();
+        let catalog = Catalog {
+            builds: vec![],
+            mods: vec![aviary_core::catalog::CatalogMod {
+                key: "example".into(),
+                source_id: "demo".into(),
+                source_name: "Demo".into(),
+                trust: aviary_core::catalog::Trust::Unverified,
+                entry,
+                fit: Default::default(),
+            }],
+            problems: vec![],
+            offline: true,
+            generated: None,
+        };
+        let asset = &catalog.mods[0].entry.versions[0].asset;
+        assert!(check_selection(&catalog, "example", "1.0", asset).is_ok());
+        for changed in [
+            Asset {
+                size: asset.size + 1,
+                ..asset.clone()
+            },
+            Asset {
+                url: format!("{}.other", asset.url),
+                ..asset.clone()
+            },
+            Asset {
+                sha256: "different".into(),
+                ..asset.clone()
+            },
+        ] {
+            assert!(check_selection(&catalog, "example", "1.0", &changed).is_err());
+        }
+        assert!(check_selection(&catalog, "example", "2.0", asset).is_err());
+    }
+
+    #[test]
+    fn saved_gta_hub_project_is_not_displayed_as_a_catalog() {
+        let tmp = tempfile::tempdir().unwrap();
+        let mut session = Session::open_at(
+            tmp.path().join("test"),
+            Arc::new(aviary_core::net::Net::new().unwrap()),
+            Arc::new(aviary_core::engine::SystemProbe),
+        )
+        .unwrap();
+        let url = "https://git.gtahub.st/seven/homestead";
+        let mut old = source_from_url(url, None).unwrap();
+        old.name = "git.gtahub.st".into();
+        old.enabled = false;
+        session.config.sources.push(old);
+        let views = sources_view(&session);
+        assert_eq!(views[1].kind, "gitea");
+        assert_eq!(views[1].name, "seven/homestead");
+        assert_eq!(views[1].detail, url);
+        assert!(!views[1].enabled);
     }
 
     #[test]

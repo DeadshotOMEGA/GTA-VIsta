@@ -7,8 +7,8 @@
   "build": {
     "frontendDist": "../dist",
     "devUrl": "http://127.0.0.1:5173",
-    "beforeDevCommand": "npm run dev",
-    "beforeBuildCommand": "npm run build"
+    "beforeDevCommand": "node ../scripts/prepare-diagnostics.mjs && npm run dev",
+    "beforeBuildCommand": "node ../scripts/prepare-diagnostics.mjs && npm run build"
   },
   "app": {
     "windows": [
@@ -55,8 +55,7 @@
       "nsis": {
         "installMode": "currentUser",
         "languages": [
-          "English",
-          "Dutch"
+          "English"
         ],
         "displayLanguageSelector": false,
         "installerIcon": "icons/icon.ico",
@@ -66,6 +65,7 @@
       }
     },
     "resources": {
+      "resources/diagnostics": "diagnostics",
       "../../LICENSE": "LICENSE.txt",
       "../../THIRD-PARTY-NOTICES.txt": "THIRD-PARTY-NOTICES.txt"
     }

@@ -58,6 +58,9 @@ pub struct Engine {
     pub dirs: DataDirs,
     pub http: Arc<dyn Http>,
     pub probe: Arc<dyn ProcessProbe>,
+    /// Short-lived staging challenges for the open profile. Never saved to disk.
+    pub(crate) pending_stage:
+        std::sync::Mutex<std::collections::BTreeMap<String, crate::packages::PendingStage>>,
 }
 
 /// The build an operation works on.
@@ -204,6 +207,137 @@ pub struct ForeignFile {
     pub off_for: Option<String>,
 }
 
+/// Keep the actual directory entry (including the spelling of an existing .off suffix) private.
+struct ManualFile {
+    disk: PathBuf,
+    enabled: bool,
+    size: u64,
+}
+
+fn is_link(meta: &std::fs::Metadata) -> bool {
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::MetadataExt;
+        // FILE_ATTRIBUTE_REPARSE_POINT includes junctions as well as symbolic links.
+        if meta.file_attributes() & 0x400 != 0 {
+            return true;
+        }
+    }
+    meta.is_symlink()
+}
+
+fn plain_directory(path: &Path) -> bool {
+    path.ancestors()
+        .filter(|p| !p.as_os_str().is_empty())
+        .collect::<Vec<_>>()
+        .into_iter()
+        .rev()
+        .all(|p| {
+            p.symlink_metadata()
+                .is_ok_and(|m| m.is_dir() && !is_link(&m))
+        })
+}
+
+/// Discovery is also the allowlist for toggles and safe mode. Never resolve a caller's spelling
+/// directly into a rename, even if it looks like a valid mod name (e.g. a short Windows alias).
+fn manual_files(t: Target, state: &InstallState) -> Result<BTreeMap<TokenPath, ManualFile>> {
+    let roots = t.roots();
+    let mut dirs = Vec::new();
+    let mut files = BTreeMap::new();
+    if !plain_directory(&roots.exe) {
+        return Ok(files);
+    }
+    let mut canonical = roots.clone();
+    canonical.exe = ownership::path_key(&roots.exe)?;
+    if t.build.exe_files {
+        dirs.push(TokenPath::parse("{exe}")?);
+    }
+    if plain_directory(&roots.mods) {
+        canonical.mods = ownership::path_key(&roots.mods)?;
+        // A mods override must not bypass the stricter executable-folder policy.
+        if !canonical.exe.starts_with(&canonical.mods)
+            && !canonical.mods.starts_with(canonical.exe.join("scripts"))
+            && !canonical.mods.starts_with(canonical.exe.join("plugins"))
+        {
+            dirs.push(TokenPath::parse("{mods}")?);
+        }
+    }
+    // A managed {exe}/mods/a.dll may also be visible as {mods}/a.dll.
+    let location = |tp: &TokenPath| tp.resolve(&canonical).to_string_lossy().to_lowercase();
+    let ours: HashSet<_> = state
+        .mods
+        .values()
+        .flat_map(|m| &m.files)
+        .map(|f| location(&f.path))
+        .collect();
+    while let Some(dir) = dirs.pop() {
+        let Ok(entries) = std::fs::read_dir(dir.resolve(&roots)) else {
+            continue;
+        };
+        for entry in entries.flatten() {
+            let Ok(name) = entry.file_name().into_string() else {
+                continue;
+            };
+            let disk = entry.path();
+            let Ok(meta) = disk.symlink_metadata() else {
+                continue;
+            };
+            if is_link(&meta) || crate::paths::check_relative(&name).is_err() {
+                continue;
+            }
+            let lowercase = name.to_ascii_lowercase();
+            if meta.is_dir() && dir.rel.is_empty() {
+                let allowed = match dir.root {
+                    RootToken::Exe => matches!(lowercase.as_str(), "scripts" | "plugins"),
+                    RootToken::Mods => {
+                        !matches!(lowercase.as_str(), "examples" | "lib" | ".disabled")
+                    }
+                };
+                if allowed {
+                    dirs.push(dir.join(&name));
+                }
+                continue;
+            }
+            if !meta.is_file() {
+                continue;
+            }
+            let base = lowercase.strip_suffix(".off").unwrap_or(&lowercase);
+            let allowed = if dir.root == RootToken::Exe && dir.rel.is_empty() {
+                PROXY_NAMES.contains(&base)
+            } else {
+                base.ends_with(".dll") || base.ends_with(".asi") || base.ends_with(".luau")
+            };
+            if !allowed {
+                continue;
+            }
+            let tp = dir.join(&name[..base.len()]);
+            let enabled = base.len() == name.len();
+            let other = if enabled {
+                off_path(&disk)
+            } else {
+                tp.resolve(&roots)
+            };
+            // A dangling link is occupied too. Do not overwrite either side of a collision.
+            let key = location(&tp);
+            if ours.contains(&key)
+                || ours.contains(&format!("{key}.off"))
+                || !matches!(other.symlink_metadata(), Err(e) if e.kind() == std::io::ErrorKind::NotFound)
+            {
+                continue;
+            }
+            files.insert(
+                tp,
+                ManualFile {
+                    disk,
+                    enabled,
+                    size: meta.len(),
+                },
+            );
+        }
+    }
+    Ok(files)
+}
+
 #[derive(Debug, Clone, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
 pub enum ProblemKind {
@@ -252,7 +386,12 @@ fn to_token(roots: &Roots, p: &Path) -> Option<TokenPath> {
 
 impl Engine {
     pub fn new(dirs: DataDirs, http: Arc<dyn Http>, probe: Arc<dyn ProcessProbe>) -> Self {
-        Self { dirs, http, probe }
+        Self {
+            dirs,
+            http,
+            probe,
+            pending_stage: Default::default(),
+        }
     }
 
     pub fn state(&self, t: Target) -> Result<InstallState> {
@@ -1159,109 +1298,37 @@ impl Engine {
 
     // ----- manually placed files -------------------------------------------------------------------
 
-    /// Mod files in the build that GTA VIsta did not put there: `.dll`/`.asi` in the mods folder and known
-    /// loader names beside the exe. Nothing else is ever shown or touched.
+    /// Manually placed mods, top-level VISE scripts and plugins, and known proxy loaders.
     pub fn foreign(&self, t: Target) -> Result<Vec<ForeignFile>> {
         let state = self.state(t)?;
-        let roots = t.roots();
-        let ours: HashSet<String> = state
-            .mods
-            .values()
-            .flat_map(|m| m.files.iter().map(|f| lower(&f.path)))
-            .collect();
-        let mut out = vec![];
-        let mut consider = |tp: TokenPath, path: &Path| {
-            let name = tp.file_name().to_string();
-            let (base, enabled) = match name.strip_suffix(".off") {
-                Some(b) => (
-                    TokenPath {
-                        root: tp.root,
-                        rel: tp.rel.trim_end_matches(".off").to_string(),
-                    },
-                    b.is_empty(),
-                ),
-                None => (tp.clone(), true),
-            };
-            let enabled = enabled && !name.ends_with(".off");
-            if ours.contains(&lower(&base)) {
-                return;
-            }
-            let size = std::fs::metadata(path).map(|m| m.len()).unwrap_or(0);
-            let off_for = state
-                .foreign_off_for
-                .iter()
-                .find(|(p, _)| p.eq_ignore_ascii_case(&base.to_string()))
-                .and_then(|(_, by)| state.mods.get(by))
-                .map(|m| m.name.clone());
-            out.push(ForeignFile {
-                path: base.to_string(),
-                name: base.file_name().to_string(),
-                enabled,
-                size,
-                off_for,
-            });
-        };
-        let loadable = |n: &str| {
-            let n = n.to_lowercase();
-            let n = n.trim_end_matches(".off");
-            n.ends_with(".dll") || n.ends_with(".asi")
-        };
-        if roots.mods.is_dir() {
-            for e in walkdir::WalkDir::new(&roots.mods)
-                .max_depth(2)
-                .into_iter()
-                .filter_map(|e| e.ok())
-            {
-                if e.file_type().is_file()
-                    && loadable(&e.file_name().to_string_lossy())
-                    && let Some(tp) = to_token(&roots, e.path())
-                {
-                    consider(tp, e.path());
+        Ok(manual_files(t, &state)?
+            .into_iter()
+            .map(|(tp, file)| {
+                let path = tp.to_string();
+                let off_for = state
+                    .foreign_off_for
+                    .iter()
+                    .find(|(p, _)| p.eq_ignore_ascii_case(&path))
+                    .and_then(|(_, by)| state.mods.get(by))
+                    .map(|m| m.name.clone());
+                ForeignFile {
+                    path,
+                    name: tp.file_name().to_string(),
+                    enabled: file.enabled,
+                    size: file.size,
+                    off_for,
                 }
-            }
-        }
-        if t.build.exe_files
-            && let Ok(rd) = std::fs::read_dir(&roots.exe)
-        {
-            for e in rd.flatten() {
-                let n = e.file_name().to_string_lossy().to_lowercase();
-                let bare = n.trim_end_matches(".off");
-                if PROXY_NAMES.contains(&bare) && e.path().is_file() {
-                    consider(
-                        TokenPath {
-                            root: RootToken::Exe,
-                            rel: e.file_name().to_string_lossy().to_string(),
-                        },
-                        &e.path(),
-                    );
-                }
-            }
-        }
-        out.sort_by(|a, b| a.path.cmp(&b.path));
-        out.dedup_by(|a, b| a.path.eq_ignore_ascii_case(&b.path));
-        Ok(out)
+            })
+            .collect())
     }
 
     /// Switches a manually placed file on or off by renaming it to/from `.off`.
     pub fn set_foreign_enabled(&self, t: Target, path: &str, enabled: bool) -> Result<()> {
         let (roots, mut state) = self.prepare(t)?;
         let tp = TokenPath::parse(path)?;
-        if state.owner_of(&tp).is_some() {
-            return Err(Error::Invalid(format!(
-                "{path} belongs to an installed mod"
-            )));
-        }
-        let name = tp.file_name().to_lowercase();
-        let allowed = (tp.root == RootToken::Mods
-            && (name.ends_with(".dll") || name.ends_with(".asi")))
-            || (tp.root == RootToken::Exe
-                && t.build.exe_files
-                && PROXY_NAMES.contains(&name.as_str()));
-        if !allowed {
-            return Err(Error::Invalid(format!(
-                "{path} is not a mod file GTA VIsta may touch"
-            )));
-        }
+        let file = manual_files(t, &state)?.remove(&tp).ok_or_else(|| {
+            Error::Invalid(format!("{path} is not a mod file GTA VIsta may touch"))
+        })?;
         let held = state
             .foreign_off_for
             .iter()
@@ -1283,14 +1350,12 @@ impl Engine {
                 }
             }
         }
-        let on = tp.resolve(&roots);
-        let off = off_path(&on);
         let mut tx = Tx::begin(&self.dirs, &t.install.id, "foreign")?;
-        if enabled && off.exists() && !on.exists() {
-            tx.mv(&off, &on)?;
+        if enabled && !file.enabled {
+            tx.mv(&file.disk, &tp.resolve(&roots))?;
             state.foreign_disabled.retain(|p| lower(p) != lower(&tp));
-        } else if !enabled && on.exists() && !off.exists() {
-            tx.mv(&on, &off)?;
+        } else if !enabled && file.enabled {
+            tx.mv(&file.disk, &off_path(&file.disk))?;
             if !state
                 .foreign_disabled
                 .iter()
@@ -1306,11 +1371,11 @@ impl Engine {
 
     /// "Play without mods": switches every mod off (ours and manually placed) and remembers which.
     pub fn safe_mode_on(&self, t: Target) -> Result<SafeMode> {
-        let foreign = self.foreign(t)?;
         let (roots, mut state) = self.prepare(t)?;
         if let Some(sm) = &state.safe_mode {
             return Ok(sm.clone());
         }
+        let foreign = manual_files(t, &state)?;
         let mut sm = SafeMode {
             since: now(),
             ..Default::default()
@@ -1328,12 +1393,9 @@ impl Engine {
             state.mods.insert(k.clone(), m);
             sm.ours.push(k);
         }
-        for f in foreign.iter().filter(|f| f.enabled) {
-            let tp = TokenPath::parse(&f.path)?;
-            let on = tp.resolve(&roots);
-            let off = off_path(&on);
-            if on.exists() && !off.exists() {
-                tx.mv(&on, &off)?;
+        for (tp, file) in foreign {
+            if file.enabled {
+                tx.mv(&file.disk, &off_path(&file.disk))?;
                 sm.foreign.push(tp);
             }
         }
@@ -1348,6 +1410,7 @@ impl Engine {
         let Some(sm) = state.safe_mode.clone() else {
             return Ok(());
         };
+        let foreign = manual_files(t, &state)?;
         let mut tx = Tx::begin(&self.dirs, &t.install.id, "safe_mode_off")?;
         for k in &sm.ours {
             if let Some(mut m) = state.mods.get(k).cloned().filter(|m| !m.enabled) {
@@ -1356,10 +1419,8 @@ impl Engine {
             }
         }
         for tp in &sm.foreign {
-            let on = tp.resolve(&roots);
-            let off = off_path(&on);
-            if off.exists() && !on.exists() {
-                tx.mv(&off, &on)?;
+            if let Some(file) = foreign.get(tp).filter(|f| !f.enabled) {
+                tx.mv(&file.disk, &tp.resolve(&roots))?;
             }
         }
         state.safe_mode = None;

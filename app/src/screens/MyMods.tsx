@@ -1,9 +1,14 @@
+import { Conflicts, FileLocation, ScanWarnings } from '../components/Inventory'
+import { useProjectKey } from '../hooks/inventory'
+import { useGameScan } from '../hooks/data'
+import { useInstallation } from '../hooks/useInstallation'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { api, toUiError, tr, type InstalledMod, type UiError } from '../api'
 import { EmptyIcon, Loading, ModArt } from '../components/Visuals'
 import { Download, FolderOpen, History, MoreHorizontal, Play, Trash2, Wrench } from 'lucide-react'
 import { ErrorBox } from '../components/ErrorBox'
+import { FrameworkColumn } from '../components/Requirements'
 import { Toggle } from '../components/Toggle'
 import { useFlow } from '../flow/context'
 import { modStatus, useCatalog, useInstalled, useRefresh } from '../hooks/data'
@@ -11,13 +16,18 @@ import { modStatus, useCatalog, useInstalled, useRefresh } from '../hooks/data'
 export function MyMods({
   onOpen,
   onChooseAgain,
+  onFramework,
   onDiscover,
 }: {
   onOpen: (key: string) => void
   onChooseAgain: () => void
+  onFramework: (id?: string) => void
   onDiscover: () => void
 }) {
   const { t, i18n } = useTranslation()
+  const scan = useGameScan()
+  const tracking = useInstallation()
+  const resolve = useProjectKey()
   const installed = useInstalled()
   const catalog = useCatalog()
   const flow = useFlow()
@@ -43,6 +53,10 @@ export function MyMods({
     const c = catalogMod(m)
     return c && modStatus(c, data) === 'update'
   })
+  const inventory = scan.data?.inventory
+  const installId = scan.data?.install_id
+  const total = inventory?.files.length ?? (mods.length + data.foreign.length)
+  const activeFiles = inventory?.files.filter(f => f.eligible).length
   const problems = data.repair.problems
   // One mod that can't be updated doesn't stop the others; "Try again" only retries the ones that failed.
   const updateAll = () => {
@@ -58,7 +72,7 @@ export function MyMods({
       }
       left = failed
       if (failed.length > 0) {
-        throw { kind: failed[0].error.kind, detail: failed.map((f) => `${f.name}: ${f.error.detail}`).join('\n') } satisfies UiError
+        throw { ...failed[0].error, detail: failed.map((f) => `${f.name}: ${f.error.detail}`).join('\n') } satisfies UiError
       }
     }, t('common.done'))
   }
@@ -71,6 +85,7 @@ export function MyMods({
           <h1>{t('mymods.title')}</h1>
         </div>
         <div className="row">
+          <button className="btn-secondary" disabled={scan.isFetching} onClick={() => refresh()}>{t('preview.retry')}</button>
           <button type="button" className="btn-secondary" onClick={() => void api.openModsFolder()}>
             <FolderOpen size={16} />
             {t('mymods.showFolder')}
@@ -84,15 +99,17 @@ export function MyMods({
         </div>
       </header>
 
-      {mods.length + data.foreign.length > 0 && (
+      <ScanWarnings />
+      {scan.isError && <ErrorBox error={toUiError(scan.error)} action={() => void scan.refetch()} compact />}
+      {total > 0 && (
         <div className="stat-row">
           <div className="stat">
-            <b>{mods.length + data.foreign.length}</b>
+            <b>{total}</b>
             <span>{t('mymods.stats_total')}</span>
           </div>
           <div className="stat">
-            <b>{mods.filter((m) => m.enabled).length + data.foreign.filter((f) => f.enabled).length}</b>
-            <span>{t('mymods.stats_on')}</span>
+            <b>{activeFiles ?? (mods.filter(m => m.enabled).length + data.foreign.filter(f => f.enabled).length)}</b>
+            <span>{t(inventory ? 'preview.ready' : 'mymods.stats_on')}</span>
           </div>
           <div className="stat">
             <b>{updatable.length}</b>
@@ -137,7 +154,7 @@ export function MyMods({
         </div>
       )}
 
-      {mods.length + data.foreign.length === 0 ? (
+      {!total && !mods.length && !scan.isError && !scan.isPending ? (
         <div className="empty">
           <EmptyIcon />
           <p>{t('mymods.empty')}</p>
@@ -166,6 +183,7 @@ export function MyMods({
                     {m.source !== 'official' && ` · ${t('mymods.fromSource', { source: c?.source_name ?? m.source })}`}
                   </span>
                 </button>
+                <FrameworkColumn path={m.key} project={c?.entry.homepage} onFramework={onFramework} />
                 {hasUpdate && (
                   <button type="button" className="btn-primary small" onClick={() => flow.update(m.key, m.name)}>
                     {t('discover.update')}
@@ -218,7 +236,36 @@ export function MyMods({
         </ul>
       )}
 
-      {data.foreign.length > 0 && (
+      {inventory && installId && inventory.files.length > 0 && <section className="manual">
+        <div className="file-column-label">{t('deps.column')}</div>
+        <ul className="mod-list">
+          {inventory.files.map(file => {
+            const hold = data.foreign.find(f => f.path === file.path)?.off_for
+            const project = file.owner ?? (file.project && resolve(file.project))
+            const conflicts = inventory.conflicts.filter(c => !c.reviewed && (c.a === file.path || c.b === file.path))
+            return <li className={'inventory-file mod-row' + (file.enabled ? '' : ' off')} key={file.path} data-path={file.path}>
+              <div className="mod-row-main static">
+                {project ? <button className="link-title detail-trigger" onClick={() => onOpen(project)} title={t('manage.details')}>
+                  <strong>{file.name}</strong>
+                </button> : <strong>{file.name}</strong>}
+                <FileLocation file={file} />
+                {hold && <small>{t('mymods.offFor', { host: hold })}</small>}
+                {file.version && <small>{file.version}</small>}
+                <Conflicts items={conflicts} />
+              </div>
+              <FrameworkColumn path={file.path} project={file.project} onFramework={onFramework} />
+              {file.toggle ? <Toggle label={(file.enabled ? '' : t('preview.restore') + ' · ') + file.name}
+                checked={file.enabled} disabled={scan.isError || scan.isFetching || tracking.locked || !!data.state.safe_mode}
+                onChange={on => {
+                  const host = on && hold ? mods.find(m => m.name === hold) : undefined
+                  if (host) return flow.ownOffFor(file.name, host.key, host.name)
+                  void api.setForeignEnabled(installId, file.path, on).then(() => refresh()).catch(e => flow.run('', () => Promise.reject(e)))
+                }} /> : <span className="muted small">{t('preview.readOnly')}</span>}
+            </li>
+          })}
+        </ul>
+      </section>}
+      {!inventory && installId && scan.isSuccess && data.foreign.length > 0 && (
         <section className="manual">
           <h2>{t('mymods.manual')}</h2>
           <p className="muted">{t('mymods.manualHelp')}</p>
@@ -235,6 +282,7 @@ export function MyMods({
               <p className="note">{t('dialogs.hostLoose', { host: by, helper, files: loose.map((f) => f.name).join(', ') })}</p>
             ) : null
           })()}
+          <div className="file-column-label">{t('deps.column')}</div>
           <ul className="mod-list">
             {data.foreign.map((f) => (
               <li key={f.path} className={f.enabled ? 'mod-row' : 'mod-row off'}>
@@ -246,6 +294,7 @@ export function MyMods({
                     {f.off_for ? ` · ${t('mymods.offFor', { host: f.off_for })}` : ''}
                   </span>
                 </div>
+                <FrameworkColumn path={f.path} onFramework={onFramework} />
                 <Toggle
                   checked={f.enabled}
                   label={f.name}
@@ -253,7 +302,7 @@ export function MyMods({
                     const host = on && f.off_for ? Object.values(data.state.mods).find((m) => m.name === f.off_for) : undefined
                     if (host) return flow.ownOffFor(f.name, host.key, host.name)
                     void api
-                      .setForeignEnabled(f.path, on)
+                      .setForeignEnabled(installId, f.path, on)
                       .then(() => refresh())
                       .catch((e) => flow.run('', () => Promise.reject(e)))
                   }}

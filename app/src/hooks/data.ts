@@ -1,46 +1,136 @@
-import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { useCallback } from 'react'
-import { api, latestVersion, compareVersions, type Catalog, type CatalogMod, type Installed, type Fit, type ModEntry } from '../api'
+import { useIsFetching, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useCallback, useMemo } from 'react'
+import { withDiagnostics } from '../diagnostics'
+import { isNewerRelease } from '../releases'
+import { api, latestVersion, type Catalog, type CatalogMod, type Installed, type Fit, type ModEntry } from '../api'
 
-export const keys = {
-  boot: ['boot'] as const,
-  catalog: ['catalog'] as const,
-  installed: ['installed'] as const,
-  sources: ['sources'] as const,
-  storage: ['storage'] as const,
-  lists: ['lists'] as const,
+import { checkFrameworks } from './refresh'
+export { useRefreshCatalog, useNetworkState } from './refresh'
+export { repositoriesFor } from '../manage'
+
+import { keys } from './keys'
+export { keys }
+
+/** Source configuration is local and can include projects without a cached release. */
+export function useSources() {
+  return useQuery({ queryKey: keys.sources, queryFn: api.sources })
+}
+
+export function useRepositories() {
+  return useQuery({ queryKey: keys.repositories, queryFn: api.repositories, staleTime: Infinity })
 }
 
 export function useBoot() {
   return useQuery({ queryKey: keys.boot, queryFn: api.bootstrap, staleTime: Infinity })
 }
 
-let catalogLoaded = false
-
-/**
- * The mod catalog. The first load uses what the app already has; later loads (every 10 minutes,
- * and when the window comes back after 5) ask the sources again, which costs little: unchanged
- * lists answer "not modified".
- */
+// Window focus, navigation and game changes only reproject verified local data.
 export function useCatalog(enabled = true) {
-  return useQuery({
-    queryKey: keys.catalog,
-    queryFn: async () => {
-      const c = await api.catalog(catalogLoaded)
-      catalogLoaded = true
-      return c
-    },
-    enabled,
-    staleTime: 5 * 60_000,
-    refetchInterval: 10 * 60_000,
-    refetchOnWindowFocus: true,
+  const loading = useIsFetching({ queryKey: ['refresh-catalog'] }) > 0
+  const query = useQuery({
+    queryKey: keys.catalog, queryFn: () => api.catalog(), enabled, staleTime: Infinity,
   })
+  return { ...query, isFetching: query.isFetching || loading }
 }
 
 // Never expose the previously selected game's state after switching or removing a game.
 export function useInstalled(enabled = true) {
   const active = useBoot().data?.active
   return useQuery({ queryKey: [...keys.installed, active], queryFn: api.installed, enabled: enabled && !!active, staleTime: 0, gcTime: 0 })
+}
+
+// All ordinary game changes already invalidate the frameworks prefix. Only read cached checks here.
+export const diagnosticsKey = (active?: string | null) => [...keys.frameworks, active, 'diagnostics'] as const
+
+export function useDiagnosticResults() {
+  const active = useBoot().data?.active
+  return useQuery({
+    queryKey: diagnosticsKey(active), queryFn: () => api.diagnosticResults(active!),
+    enabled: !!active, retry: false, gcTime: 0, staleTime: 60_000, refetchOnWindowFocus: 'always',
+  })
+}
+
+/** A shared offline snapshot. Each game has separate results, including during navigation. */
+export function useGameScan() {
+  const active = useBoot().data?.active
+  return useQuery({
+    queryKey: [...keys.frameworks, active], queryFn: () => api.frameworks(active!),
+    enabled: !!active, retry: false, gcTime: 0, staleTime: 60_000, refetchOnWindowFocus: 'always',
+  })
+}
+
+export function useFrameworks() {
+  const scan = useGameScan()
+  const saved = useDiagnosticResults()
+  const current = saved.isError || saved.isFetching ? undefined : saved.data
+  const data = useMemo(() => withDiagnostics(scan.data, current), [scan.data, current])
+  return { ...scan, data }
+}
+
+/** Both the navigation badge and the page use this single offline projection. */
+export function useBindings(scan: ReturnType<typeof useFrameworks>) {
+  const active = useBoot().data?.active
+  const current = scan.data?.install_id === active && !scan.isError ? scan.data : undefined
+  const revision = current?.binding_revision
+  const queryKey = ['local-bindings', active, revision]
+  const query = useQuery({
+    queryKey, queryFn: () => api.scanBindings(active!, revision!),
+    enabled: !!active && !!revision, staleTime: Infinity, retry: false, gcTime: 0,
+  })
+  const data = query.data
+  const valid = data && data.install_id === active && data.revision === revision && data.fingerprint === current?.fingerprint
+  return {
+    data: valid ? data : undefined, queryKey,
+    busy: scan.isFetching || query.isFetching,
+    error: scan.isError || query.isError || (!!current && !revision) || (!!data && !valid),
+    rescan: () => void scan.refetch({ cancelRefetch: false }),
+  }
+}
+
+export function useRules() {
+  return useQuery({ queryKey: keys.rules, queryFn: api.frameworkRules, staleTime: Infinity, retry: false })
+}
+
+export function useFrameworkReleases() {
+  const active = useBoot().data?.active
+  const client = useQueryClient()
+  const key = [...keys.releases, active]
+  const cached = useQuery({ queryKey: key, queryFn: api.frameworkReleases, enabled: !!active, staleTime: Infinity, retry: false })
+  const check = useMutation({
+    mutationFn: () => checkFrameworks(client, active!),
+  })
+  return {
+    data: cached.data, refetch: () => check.mutate(), isFetching: check.isPending || cached.isFetching,
+    isError: check.isError || (cached.isError && !check.isSuccess), error: check.error ?? cached.error,
+  }
+}
+
+export function usePackages() {
+  return useQuery({ queryKey: keys.packages, queryFn: api.packages, staleTime: 0, refetchOnWindowFocus: true })
+}
+
+export function useManagedFiles() {
+  const active = useBoot().data?.active
+  const catalog = useCatalog()
+  const installed = useInstalled()
+  const scan = useGameScan()
+  const inventory = scan.data?.inventory
+  const fallback = useQuery({
+    queryKey: [...keys.manage, active, catalog.dataUpdatedAt],
+    queryFn: () => api.manageScan(active!),
+    enabled: scan.isSuccess && !inventory && !!active && !!installed.data && !installed.data.repair.roots_missing && !catalog.isPending,
+    retry: false,
+    gcTime: 0,
+    refetchOnMount: 'always',
+  })
+  // Older reports do not include the shared inventory.
+  if (!inventory && scan.isSuccess) return fallback
+  const unavailable = scan.isError || inventory?.managed === null
+  return {
+    ...scan, data: inventory?.managed ?? undefined, isError: unavailable,
+    status: unavailable ? 'error' as const : scan.status,
+    error: scan.error ?? (unavailable ? new Error(inventory?.warnings.join(' · ')) : null),
+  }
 }
 
 /** Refreshes what changes after an action on mods. */
@@ -50,6 +140,10 @@ export function useRefresh() {
     (what: { catalog?: boolean; boot?: boolean } = {}) => {
       void qc.invalidateQueries({ queryKey: keys.installed })
       void qc.invalidateQueries({ queryKey: keys.lists })
+      void qc.invalidateQueries({ queryKey: ['installation-report'] })
+      void qc.invalidateQueries({ queryKey: keys.manage })
+      void qc.invalidateQueries({ queryKey: keys.frameworks })
+      void qc.invalidateQueries({ queryKey: keys.packages })
       if (what.catalog) void qc.invalidateQueries({ queryKey: keys.catalog })
       if (what.boot) void qc.invalidateQueries({ queryKey: keys.boot })
     },
@@ -64,7 +158,7 @@ export function modStatus(mod: CatalogMod, installed: Installed | null | undefin
   if (!im) return 'none'
   if (installed?.state.pinned?.includes(mod.key)) return 'installed'
   const latest = latestVersion(mod.entry)
-  if (latest && compareVersions(latest.version, im.version) > 0) return 'update'
+  if (latest && isNewerRelease(latest.version, im.version)) return 'update'
   return 'installed'
 }
 

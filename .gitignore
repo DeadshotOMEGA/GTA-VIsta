@@ -7,6 +7,9 @@ dist/
 *.tsbuildinfo
 # Tauri
 app/src-tauri/gen/schemas/
+# scripts/prepare-diagnostics.mjs stages the pinned private runtime during packaging.
+/app/src-tauri/resources/diagnostics/*
+!/app/src-tauri/resources/diagnostics/VISE-LICENSE.txt
 # Secrets: signing keys never go in the repo
 *.key
 *.key.pub.local

@@ -1,0 +1,61 @@
+.app { --sidebar: 230px }
+.app.collapsed { --sidebar: 60px }
+.shell.docked { grid-template-columns: var(--sidebar) minmax(0,1fr) clamp(420px, calc(100vw - var(--sidebar) - 620px), 460px) }
+.shell.docked .content .page { padding-inline: 18px }
+.rail-toggle { margin-left: -46px }
+.collapsed .rail-toggle { margin-left: 0 }
+.collapsed .titlebar-brand { padding-left: 14px }
+.collapsed :is(.nav-text,.nav-label,.titlebar-name,.version) { display: none }
+.collapsed .sidebar { padding-inline: 8px }
+.collapsed .nav-item, .collapsed .setup-game { justify-content: center; padding: 0; min-height: 42px }
+.collapsed .nav-item.on::before { left: -8px }
+.collapsed .nav-count { position: absolute; top: 2px; right: 1px; padding: 2px; font-size: 9px; line-height: 1 }
+.rail-game { margin-top: auto }
+.rail-game + .game-card { position: fixed; inset: auto auto 66px 68px; margin: 0; width: 230px; color: var(--text); box-shadow: 0 16px 40px #0005 }
+.game-card[popover]:not(:popover-open) { display:none }
+.project-drawer {
+  --tone: var(--accent-text); padding: 0; margin: 0; min-width: 0; width: 100%; min-height: 0;
+  max-height: 100%; height: 100%; overflow: auto; overscroll-behavior: contain; border: 0;
+  border-left: 1px solid var(--border); color: var(--text); background: var(--bg-raised);
+  position: relative; inset: auto; overflow-wrap: anywhere; scrollbar-gutter: stable;
+}
+.project-drawer:modal { position: fixed; inset: var(--titlebar) 0 0 auto; height: calc(100% - var(--titlebar)); width: min(460px,100%); max-width: 100%; box-shadow: -16px 0 50px #0004 }
+.project-drawer.expanded { width: calc(100% - var(--sidebar)) }
+.project-drawer::backdrop { background: #03091988 }
+.drawer-toolbar { position: sticky; top: 0; z-index: 3; display: flex; padding: 9px 16px; gap: 6px; align-items: center; background: var(--bg); border-bottom: 1px solid var(--border) }
+.drawer-toolbar strong { margin-right: auto }
+.project-drawer .mod-page { margin: auto; max-width: 1024px; padding: 16px; display: grid; gap: 16px; grid-template-columns: minmax(0,1fr) }
+.project-drawer .mod-head, .project-drawer .mod-columns, .project-drawer .mod-columns > div { display: grid; margin: 0; padding: 0; grid-template-columns: minmax(0,1fr); gap: 12px }
+.project-drawer .mod-banner { height: auto; aspect-ratio: 2.15; margin: 0; border-radius: 12px; overflow: hidden }
+.project-drawer .mod-banner > * { height:100%; width:100%; object-fit:cover }
+.project-drawer .mod-banner::after { display:none }
+.project-drawer .mod-banner .art-glyph { display:block }
+.project-drawer .mod-head h1 { font-size: 25px; margin: 0 }
+.project-drawer .mod-head .lead { font-size: 14px; margin: 0 }
+.project-drawer .mod-actions { margin: 0; flex-wrap: wrap }
+.project-drawer .panel { padding: 14px; margin: 0; min-width: 0; scroll-margin-top: 65px }
+.project-drawer .panel h2 { font-size: 16px; margin: 0 0 10px }
+.project-drawer .version-pair { background: var(--bg-raised) }
+.project-drawer .mod-columns > div:empty { display:none }
+.project-drawer .source-panel, .drawer-history { display:grid; grid-template-columns:minmax(0,1fr); gap: 10px }
+.project-drawer .source-panel > * { min-width:0; max-width:100% }
+.catalog-check, .file-location, .conflict-copy, .project-inventory-file { display:grid; gap: 5px; font-size: 12px; color: var(--text-2) }
+.catalog-check { border-left: 2px solid var(--accent); padding: 6px 12px; margin-bottom: 10px }
+.project-inventory-file { padding: 10px 0; border-top: 1px solid var(--border) }
+.file-location .path, .conflict-copy .path, .destination .path { user-select: text; overflow-wrap: anywhere }
+.conflict-compare, .conflict-list, .destination-list { display:grid; grid-template-columns:minmax(0,1fr); gap: 10px }
+.conflict-list { margin: 10px 0 }
+.conflict-review.btn-link { color: var(--warning); font-size: 12px; flex-wrap:wrap; justify-content:flex-start; text-align:left; overflow-wrap:anywhere; line-height:1.4 }
+.conflict-copy, .destination { padding: 12px; border-radius: 10px; background: var(--surface-2); overflow-wrap: anywhere }
+.conflict-copy[data-extra=true] .eyebrow { color: var(--warning) }
+.reviewed-conflicts summary, .inventory-warning summary { cursor:pointer; font-size: 13px; color: var(--text-2) }
+.destination { display: grid; gap:5px; font-size:12px }
+.destination .path { color:var(--accent-text) }
+.destination small { font-size: 12px; color:var(--text-2) }
+.inventory-file .mod-row-main { min-width:0; overflow-wrap:anywhere }
+.inventory-file .mod-row-main .path { white-space: normal; overflow-wrap:anywhere }
+.inventory-file .file-location span:first-child { color:var(--text-2) }
+.inventory-file .file-location { margin-block:5px }
+.inventory-file .conflict-list:empty { display:none }
+.inventory-file .btn-link, .managed-card .detail-trigger { text-align:left; overflow-wrap:anywhere; line-height:1.35 }
+@media(max-height: 700px) { .sidebar { gap: 4px; padding-block: 10px } .sidebar .nav-item { min-height: 38px } }

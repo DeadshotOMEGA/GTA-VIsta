@@ -115,9 +115,120 @@ fn launcher_import_checks_effective_mod_directories_before_saving() {
         &local.join("aviary"),
         &local.join("Other/larp.exe"),
         "larpcity",
-        Some(&local.join("larp/mods/nested")),
+        Some(&launcher.join("sources/vodka/target/release/mods/nested")),
     );
     blocked(cli(local).args(["americas", "--import"]));
     assert!(!local.join("GTAVista/config.json").exists());
     assert_eq!(fs::read(launcher.join("config.json")).unwrap(), b"{}");
+}
+
+#[test]
+fn vodka_reimport_respects_aviary_and_pending_recovery() {
+    let temp = tempfile::tempdir().unwrap();
+    let local = temp.path();
+    let launcher = local.join("AmericasLauncher");
+    let release = launcher.join("sources/vodka/target/release");
+    let exe = release.join("vodka.exe");
+    fs::create_dir_all(&release).unwrap();
+    fs::write(&exe, b"test").unwrap();
+    fs::write(launcher.join("config.json"), b"{}").unwrap();
+    let upstream = local.join("aviary");
+    configure(&upstream, &exe, "vodka", None);
+    let original = fs::read(upstream.join("config.json")).unwrap();
+    blocked(cli(local).args(["americas", "--import"]));
+    assert_eq!(fs::read(upstream.join("config.json")).unwrap(), original);
+    let home = local.join("GTAVista");
+    assert!(!home.join("config.json").exists());
+
+    // A separate profile that still has a transaction from the old importer.
+    configure(&upstream, &local.join("other/vodka.exe"), "vodka", None);
+    configure(&home, &exe, "vodka", Some(&local.join("larp/mods")));
+    let dirs = aviary_core::paths::DataDirs::new(home);
+    let journal = aviary_core::tx::journal_path(&dirs, &Install::id_for(&exe));
+    fs::create_dir_all(dirs.state()).unwrap();
+    fs::write(&journal, b"pending").unwrap();
+    let before = fs::read(dirs.config_file()).unwrap();
+    let out = cli(local).args(["americas", "--import"]).output().unwrap();
+    assert_eq!(out.status.code(), Some(4));
+    assert!(String::from_utf8_lossy(&out.stderr).contains("import_conflict"));
+    assert_eq!(fs::read(journal).unwrap(), b"pending");
+    assert_eq!(fs::read(dirs.config_file()).unwrap(), before);
+}
+
+#[test]
+fn launcher_checks_an_external_mod_folder_independently_of_the_exe() {
+    let temp = tempfile::tempdir().unwrap();
+    let local = temp.path();
+    let launcher = local.join("AmericasLauncher");
+    let release = launcher.join("sources/vodka/target/release");
+    fs::create_dir_all(&release).unwrap();
+    fs::write(release.join("vodka.exe"), b"test").unwrap();
+    fs::write(launcher.join("config.json"), b"{}").unwrap();
+    let mods = local.join("Shared/mods");
+    let options = serde_json::json!({"runners":{"vodka":{"env":{"LARP_MODS_DIR": mods}}}});
+    fs::write(launcher.join("launch-options.json"), options.to_string()).unwrap();
+    configure(
+        &local.join("aviary"),
+        &local.join("Other/larp.exe"),
+        "larpcity",
+        Some(&mods),
+    );
+    blocked(cli(local).args(["americas", "--import"]));
+    assert!(!local.join("GTAVista/config.json").exists());
+}
+
+#[test]
+fn linked_vodka_cannot_share_mods_with_another_install_or_a_vise_folder() {
+    let temp = tempfile::tempdir().unwrap();
+    let local = temp.path();
+    let launcher = local.join("AmericasLauncher");
+    let managed = launcher.join("sources/vodka/target/release");
+    let linked = local.join("Standalone");
+    for bin in [&linked, &managed] {
+        fs::create_dir_all(bin).unwrap();
+        fs::write(bin.join("vodka.exe"), b"test").unwrap();
+    }
+    let config = serde_json::json!({"LinkedRunners":{"vodka":linked.join("vodka.exe")}});
+    fs::write(launcher.join("config.json"), config.to_string()).unwrap();
+    let import = || cli(local).args(["americas", "--import"]).output().unwrap();
+    assert!(import().status.success());
+    let saved = local.join("GTAVista/config.json");
+    let before = fs::read(&saved).unwrap();
+    let conflict = |out: std::process::Output| {
+        let err = String::from_utf8_lossy(&out.stderr);
+        assert_eq!(out.status.code(), Some(4), "{err}");
+        assert!(err.contains("import_conflict"), "{err}");
+        assert_eq!(fs::read(&saved).unwrap(), before);
+    };
+    conflict(cli(local).arg("detect").arg(&managed).output().unwrap());
+    for dir in ["plugins", "Scripts/subfolder"] {
+        let opts = serde_json::json!({"runners":{"vodka":{"env":{"LARP_MODS_DIR":dir}}}});
+        fs::write(launcher.join("launch-options.json"), opts.to_string()).unwrap();
+        conflict(import());
+    }
+}
+
+#[test]
+fn rdna_with_a_shared_exe_uses_the_selected_profile_and_isolated_roaming_folder() {
+    let temp = tempfile::tempdir().unwrap();
+    let local = temp.path();
+    let launcher = local.join("AmericasLauncher");
+    fs::create_dir_all(&launcher).unwrap();
+    let exe = local.join("vodka.exe");
+    fs::write(&exe, b"test").unwrap();
+    let config = serde_json::json!({
+        "SelectedRunnerId":"vodka-rdna",
+        "LinkedRunners":{"vodka":exe, "vodka-rdna":exe}
+    });
+    fs::write(launcher.join("config.json"), config.to_string()).unwrap();
+    let out = cli(local).args(["--json", "americas"]).output().unwrap();
+    assert!(out.status.success());
+    let preview: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap();
+    let candidates = preview["candidates"].as_array().unwrap();
+    assert_eq!(candidates.len(), 1);
+    assert_eq!(candidates[0]["preferred"], true);
+    assert_eq!(
+        Path::new(candidates[0]["mods_dir"].as_str().unwrap()),
+        local.join("Roaming/app.vglalala.vodka-rdna/mods")
+    );
 }

@@ -1,25 +1,18 @@
 import { useTranslation } from 'react-i18next'
-import { Download, GitFork, Star, TrendingUp } from 'lucide-react'
+import { Download, GitFork, Star } from 'lucide-react'
 import type { ModEntry } from '../api'
 import { popularity } from '../hooks/data'
 
 const compact = (n: number, lang: string) =>
   new Intl.NumberFormat(lang, { notation: 'compact', maximumFractionDigits: 1 }).format(n)
 
-/** The short popularity line on a mod card: a label when it stands out, then stars and downloads. */
+/** Keep the ranking on the details page. Cards show the underlying numbers. */
 export function PopularityLine({ entry }: { entry: ModEntry }) {
   const { t, i18n } = useTranslation()
   const p = popularity(entry)
   const lang = i18n.language
-  const showTier = p.tier === 'hot' || p.tier === 'popular' || p.tier === 'rising'
   return (
     <span className="popularity" title={t('pop.explain')}>
-      {showTier && (
-        <span className={`pop-tier ${p.tier}`}>
-          <TrendingUp size={12} />
-          {t(`pop.${p.tier}`)}
-        </span>
-      )}
       {p.stars != null && p.stars > 0 && (
         <span className="pop-num" aria-label={t('pop.stars', { n: p.stars })}>
           <Star size={12} />

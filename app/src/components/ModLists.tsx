@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useQueryClient } from '@tanstack/react-query'
 import { Copy, Download, ListPlus, Pencil, Share2, Trash2, Upload } from 'lucide-react'
-import { api, toUiError, type ImportPreview, type SharedSource } from '../api'
+import { api, sourceDisplay, toUiError, type ImportPreview, type SharedSource } from '../api'
 import { Loading } from './Visuals'
 import { Dialog } from './Dialog'
 import { ErrorBox } from './ErrorBox'
@@ -18,7 +18,7 @@ type Open =
   | { kind: 'import' }
 
 const sourceLabel = (s: SharedSource) =>
-  s === 'official' ? 'GTA VIsta' : 'registry' in s ? s.registry.url : `github.com/${s.github.repo}`
+  s === 'official' ? 'GTA VIsta' : 'registry' in s ? sourceDisplay(s.registry.url) : `github.com/${s.github.repo}`
 
 /** Lists belong to an installation. A switch applies the saved set of enabled mods. */
 export function ModLists({ importText, onImportShown }: { importText?: string | null; onImportShown?: () => void } = {}) {
@@ -231,7 +231,7 @@ function ImportDialog({ initial = '', onClose, onDone }: { initial?: string; onC
         else await api.addSource(`https://github.com/${s.github.repo}`)
       }
       if (p.missing_sources.length) {
-        await api.catalog(true)
+        await api.catalog()
         cur = await api.importPreview(text)
       }
       for (const item of cur.items.filter((i) => i.status === 'install' && i.key)) {

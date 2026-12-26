@@ -24,6 +24,32 @@ pub struct Repo {
 }
 
 impl Repo {
+    /// Recognise project and release pages pasted into Add Source. A raw catalog URL on
+    /// the same host must still go through index parsing and signature verification.
+    pub fn source_page(url: &str) -> Option<Self> {
+        let path = url.trim().split(['?', '#']).next()?.trim_end_matches('/');
+        if path.to_ascii_lowercase().ends_with(".json") {
+            return None;
+        }
+        let project = Self::parse(path)?;
+        if [project.owner.as_str(), project.name.as_str()]
+            .into_iter()
+            .any(|part| {
+                matches!(part, "." | "..")
+                    || !part
+                        .chars()
+                        .all(|c| c.is_ascii_alphanumeric() || "-_.".contains(c))
+            })
+        {
+            return None;
+        }
+        let suffix = path.strip_prefix("https://")?.split('/').nth(3);
+        if !project.is_github() && !matches!(suffix, None | Some("releases")) {
+            return None;
+        }
+        Some(project)
+    }
+
     /// `https://<host>/<owner>/<repo>` (anything after the repo is ignored), or `None` for
     /// other hosts.
     pub fn parse(url: &str) -> Option<Repo> {

@@ -1,0 +1,94 @@
+.project-drawer:has(.pd) { scroll-padding-top: 108px }
+.project-drawer .pd [data-detail] { scroll-margin-top: 4px }
+.pd-nav {
+  position: sticky; top: 55px; z-index: 2; margin: -16px -16px 0;
+  display: grid; grid-template-columns: 1fr .85fr 1.22fr .85fr;
+  background: var(--bg); padding-inline: 10px; border-bottom: 1px solid var(--border);
+}
+.pd-nav button, .pd-tabs button {
+  min-width: 0; padding: 10px 2px; font: inherit; font-size: 12px; font-weight: 600;
+  color: var(--text-2); border: 0; border-bottom: 2px solid transparent; background: transparent;
+}
+.pd-nav button:hover, .pd-tabs button:enabled:hover { background: var(--surface-2) }
+.pd-nav button[aria-current], .pd-tabs button[aria-pressed=true] {
+  color: var(--accent-text); border-color: currentColor; background: var(--accent-soft)
+}
+.pd-title, .pd-split, .pd-track, .pd-badges, .pd-tabs {
+  display: flex; align-items: center; gap: 8px; justify-content: space-between;
+}
+.pd-title h1 { min-width: 0; line-height: 1.16 }
+.pd-title .appearance-tools { flex: none; flex-wrap: nowrap; gap: 2px }
+.pd-title .btn-icon { margin: 0; width: 30px; height: 30px }
+.pd-badges { justify-content: start; flex-wrap: wrap; gap: 5px }
+.pd [data-tone=quiet] { color: var(--text-3) }
+.pd [data-tone=good] { color: var(--success) }
+.pd [data-tone=blue] { color: var(--info) }
+.pd [data-tone=purple] { color: #cdb0ff }
+:root[data-theme=light] .pd [data-tone=purple] { color: #6540a7 }
+.pd [data-tone=amber], .pd-note { color: var(--warning) }
+.pd-badges span, .pd .pd-supply {
+  display: inline-flex; gap: 5px; align-items: center; min-width: 0;
+  font-size: 12px; line-height: 1.45; font-weight: 550;
+}
+.pd-badges span { border-radius: 6px; padding: 4px 8px; background: color-mix(in srgb,currentColor 10%,transparent) }
+.pd svg { flex-shrink: 0 }
+.download-folders {
+  width: 100%; display: grid; gap: 5px; grid-template-columns: 1.18fr .9fr 1fr;
+  margin-top: -4px; align-items: start;
+}
+:root:lang(nl) .download-folders { grid-template-columns: 1.2fr 1fr 1fr }
+.download-folders button.btn-link { font-size: 11px; gap: 4px; white-space: normal; line-height: 1.3; padding: 2px 0 }
+.pd :is(.source-panel,.drawer-history) { display: block }
+.pd details > summary { cursor: pointer; font-weight: 600; line-height: 1.5 }
+.pd details[open] > summary { margin-bottom: 9px }
+.pd details.panel > summary { font: 650 16px/1.4 var(--font-display) }
+.pd details.panel > summary svg { vertical-align: -2px; color: var(--text-3) }
+.pd details.panel > summary::marker { font-size: 12px; color: var(--text-3) }
+.pd .source-panel > * + *, .pd .pd-notes > * + * { margin-top: 8px }
+.pd .pd-notes > small { display:block; color: var(--warning) }
+.pd .pd-notes details { font-size: 13px; padding-top: 8px; border-top: 1px solid var(--border) }
+.pd-stack, .pd-watch-install, .pd-safety { display: grid; grid-template-columns: minmax(0,1fr); gap: 8px }
+.pd small { color: var(--text-2); line-height: 1.5 }
+.pd-limit, .pd-compare, .pd .guide-author > * { min-width: 0; max-width: 100% }
+.pd-limit, .pd-compare, .pd .guide-author > .pd-stack { width: 100% }
+.pd-limit button { margin-top: 6px }
+.pd-limit button[aria-expanded=true] svg { transform: rotate(180deg) }
+.pd-release .pre { font-size: 13px; line-height: 1.55; margin: 0; user-select: text; color: var(--text-2) }
+.pd .install-guide h2 { font-size: 18px; margin: 0 }
+.pd .install-guide { gap: 12px }
+.pd-track { padding-bottom: 12px; border-bottom: 1px solid var(--border); flex-wrap: wrap }
+.pd-track .version-pick { min-width: 0; flex: 1 1 142px }
+.pd .version-pick .select, .pd .pd-scope, .pd-stack > .select {
+  min-width: 0; max-width: 100%; min-height: 34px; flex: 1; font-size: 12px;
+}
+.pd-watch-install { background: var(--accent-soft); padding: 12px; border-radius: 8px; color: var(--accent-text) }
+.pd-caution, .pd-safety[role=alert] {
+  padding: 12px; font-size: 13px; line-height: 1.5; border-radius: 8px;
+  overflow-wrap: anywhere; color: var(--danger); border-left: 3px solid currentColor;
+  background: color-mix(in srgb,currentColor 9%,transparent);
+}
+.pd .pd-caution { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 8px; color: var(--warning); padding: 10px }
+.pd-safety strong { display: flex; gap: 6px; align-items: center }
+.pd-safety p { white-space: pre-wrap; user-select: text; margin: 0; color: var(--text) }
+.pd-safety button { justify-self: start }
+.pd .pd-contents, .pd .guide-summary, .pd-compare { font-size: 13px; color: var(--text-2) }
+.pd .guide-layout { margin-top: 8px }
+.pd .guide-files ul, .pd .guide-excerpt { max-height: none; overflow: visible }
+.pd .guide-excerpt { color: var(--text-2); line-height: 1.55 }
+.pd-part + .pd-part { margin-top: 10px }
+.pd-part b { display: block; color: var(--text); margin-bottom: 4px }
+.pd-part[data-match=true] { border-left: 2px solid var(--accent); padding-left: 10px }
+.pd-part[data-match=true] b { color: var(--accent-text) }
+.pd-tabs { width: 100%; gap: 0; border-bottom: 1px solid var(--border) }
+.pd-tabs button { padding: 7px 6px; flex: 1 1 auto }
+.pd .dep-requirement [data-health=satisfied] { color: var(--success) }
+.pd .pd-files { font-size: 13px }
+.pd { --staged: #cdb0ff }
+:root[data-theme=light] .pd { --staged: #6540a7 }
+.pd .step-wrap button[data-update=true]:enabled { background: var(--warning); color: var(--bg) }
+.pd .dep-status[data-health=satisfied] { color: var(--success) }
+.pd .portable-box:empty { display: none }
+.pd .download-actions, .pd .download-folders { grid-template-columns: 1.1fr 1.02fr 1fr }
+.pd .download-folders button { align-self: start; font-weight: 500 }
+.pd .download-folders svg { display: none }
+.pd .mod-actions { gap: 8px }

@@ -13,6 +13,7 @@ use crate::model::BuildDef;
 use crate::net::{Http, Net};
 use crate::ownership;
 use crate::paths::{DataDirs, data_home};
+use crate::state::InstallState;
 
 pub struct Session {
     pub dirs: DataDirs,
@@ -34,6 +35,7 @@ impl Session {
         ownership::check_home(&home)?;
         let dirs = DataDirs::new(home);
         let config = AppConfig::load(&dirs.config_file())?;
+        http.configure(&dirs);
         let engine = Engine::new(dirs.clone(), http, probe);
         let mut s = Self {
             dirs,
@@ -130,8 +132,23 @@ impl Session {
         mods_dir: Option<PathBuf>,
         version: Option<String>,
     ) -> Result<String> {
+        let id = Install::id_for(&d.exe);
+        // A folder scan knows the exe but cannot reconstruct launcher overrides.
+        if origin != Origin::AmericasLauncher
+            && let Some(existing) = self.config.installs.iter().find(|i| i.id == id)
+            && existing.origin == Origin::AmericasLauncher
+        {
+            Self::checked_target(existing, &self.builds_offline())?;
+            return Ok(id);
+        }
+        let mods_dir = self
+            .config
+            .locations
+            .get(&id)
+            .and_then(|p| p.mods.clone())
+            .or(mods_dir);
         let install = Install {
-            id: Install::id_for(&d.exe),
+            id,
             build_id: d.build_id.clone(),
             exe: d.exe.clone(),
             label: d.label.clone(),
@@ -139,8 +156,74 @@ impl Session {
             mods_dir,
             version,
         };
-        Self::checked_target(&install, &self.builds_offline())?;
+        let builds = self.builds_offline();
+        let target = Self::checked_target(&install, &builds)?;
+        self.check_install_paths(target, &builds, &[])?;
         Ok(self.config.upsert_install(install))
+    }
+
+    /// State paths are relative to the saved roots. A reimport must never silently redirect
+    /// uninstall, repair or rollback to a different folder, or share another install's mods.
+    pub(crate) fn check_install_paths(
+        &self,
+        target: Target,
+        builds: &[BuildDef],
+        pending: &[Install],
+    ) -> Result<()> {
+        let new = target.roots().mods;
+        let new_key = ownership::path_key(&new)?;
+        if target.install.build_id == "vodka" {
+            let bin = target.install.exe_dir();
+            for path in [
+                bin.join("scripts"),
+                bin.join("plugins"),
+                self.dirs.home.clone(),
+            ] {
+                if ownership::overlaps(&new_key, &ownership::path_key(&path)?) {
+                    return Err(Error::ImportConflict(format!(
+                        "Choose a separate mods folder. {} overlaps {}.",
+                        new.display(),
+                        path.display()
+                    )));
+                }
+            }
+        }
+        for old in self.config.installs.iter().chain(pending) {
+            let Some(build) = builds.iter().find(|b| b.id == old.build_id) else {
+                continue;
+            };
+            let previous = old.roots(build).mods;
+            let old_key = ownership::path_key(&previous)?;
+            if old.id != target.install.id {
+                if ownership::overlaps(&new_key, &old_key) {
+                    return Err(Error::ImportConflict(format!(
+                        "{} and {} would share mods folders ({} and {}). Choose separate folders.",
+                        target.install.label,
+                        old.label,
+                        new.display(),
+                        previous.display()
+                    )));
+                }
+            } else if new_key != old_key {
+                let state = InstallState::load(&self.dirs, &old.id)?;
+                if !state.mods.is_empty()
+                    || !state.backups.is_empty()
+                    || !state.foreign_disabled.is_empty()
+                    || state.safe_mode.is_some()
+                    || !state.created_dirs.is_empty()
+                    || crate::tx::journal_path(&self.dirs, &old.id).exists()
+                    || crate::tx::steps_path(&self.dirs, &old.id).exists()
+                {
+                    return Err(Error::ImportConflict(format!(
+                        "{} still uses {}. Finish recovery and remove managed mods before switching to {}.",
+                        old.label,
+                        previous.display(),
+                        new.display()
+                    )));
+                }
+            }
+        }
+        Ok(())
     }
 
     /// Imports the builds Americas Launcher set up. Returns the ids added; makes the launcher's preferred
@@ -157,20 +240,46 @@ impl Session {
             if !builds.iter().any(|b| b.id == c.build_id) {
                 continue;
             }
+            let id = Install::id_for(&c.exe);
+            if crate::tx::journal_path(&self.dirs, &id).exists()
+                || crate::tx::steps_path(&self.dirs, &id).exists()
+            {
+                return Err(Error::ImportConflict(
+                    "Finish pending game recovery before importing launcher settings.".into(),
+                ));
+            }
             let install = Install {
-                id: Install::id_for(&c.exe),
+                id: id.clone(),
                 build_id: c.build_id.clone(),
                 exe: c.exe.clone(),
                 label: format!("{} (Americas Launcher)", c.label),
                 origin: Origin::AmericasLauncher,
-                mods_dir: c.mods_dir.clone(),
+                mods_dir: self
+                    .config
+                    .locations
+                    .get(&id)
+                    .and_then(|p| p.mods.clone())
+                    .or_else(|| {
+                        self.config
+                            .installs
+                            .iter()
+                            .find(|i| i.id == id && i.origin == Origin::Manual)
+                            .and_then(|i| i.mods_dir.clone())
+                    })
+                    .or_else(|| c.mods_dir.clone()),
                 version: c.version.clone(),
             };
-            Self::checked_target(&install, &builds)?;
+            let target = Self::checked_target(&install, &builds)?;
+            self.check_install_paths(target, &builds, &pending)?;
             if c.preferred && preferred.is_none() {
                 preferred = Some(install.id.clone());
             }
             pending.push(install);
+        }
+        if pending.is_empty() {
+            return Err(Error::NotFound(
+                "No supported launcher build with a resolved mods folder".into(),
+            ));
         }
         let ids: Vec<_> = pending
             .into_iter()
@@ -197,6 +306,7 @@ impl Session {
     /// Removes an install from GTA VIsta (its mods stay in the game unless removed first).
     pub fn remove_install(&mut self, id: &str) -> Result<()> {
         self.config.installs.retain(|i| i.id != id);
+        self.config.locations.remove(id);
         if self.config.active.as_deref() == Some(id) {
             self.config.active = self.config.installs.first().map(|i| i.id.clone());
         }

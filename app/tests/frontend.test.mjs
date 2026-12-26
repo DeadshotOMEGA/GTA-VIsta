@@ -36,9 +36,10 @@ test('malformed, automatic install and legacy links are ignored', () => {
   }
 })
 
-test('English and Dutch translations cover the same messages', () => {
-  const read = (lang) => JSON.parse(readFileSync(new URL('../src/i18n/' + lang + '.json', import.meta.url), 'utf8'))
-  const keys = (data) => Object.entries(data).flatMap(([key, value]) =>
-    typeof value === 'string' ? [key] : keys(value).map((child) => key + '.' + child)).sort()
-  assert.deepEqual(keys(read('en')), keys(read('nl')))
+test('English is fixed independently of the OS and legacy profile', () => {
+  const init=readFileSync(new URL('../src/i18n/index.ts',import.meta.url),'utf8')
+  assert.match(init,/supportedLngs: \['en'\]/)
+  assert.doesNotMatch(init,/navigator.language|nl.json/)
+  const installer=JSON.parse(readFileSync(new URL('../src-tauri/tauri.conf.json',import.meta.url),'utf8'))
+  assert.deepEqual(installer.bundle.windows.nsis.languages,['English'])
 })

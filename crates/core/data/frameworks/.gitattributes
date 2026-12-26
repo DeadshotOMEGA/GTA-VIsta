@@ -1,0 +1,3 @@
+# The detached signature covers the original bytes, including line endings.
+index.json -text
+index.json.sig -text

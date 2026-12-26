@@ -12,22 +12,35 @@ authors.workspace = true
 base64 = "0.23.1"
 chrono = { version = "0.4.46", default-features = false, features = ["serde", "clock", "std"] }
 ed25519-dalek = { version = "3.0.0", features = ["rand_core"] }
+flate2 = "1.1.11"
 globset = "0.4.22"
 hex = "0.4.3"
+notify = { version = "8.2.0", default-features = false }
+object = { version = "0.41.0", default-features = false, features = ["read_core", "pe", "std"] }
 rand = "0.10.5"
+rar-reader = "0.1.0"
+regex = "1.13.2"
+quick-xml = "0.42.0"
+toml = "1.2.3"
 reqwest = { version = "0.13.5", features = ["blocking", "json", "gzip"] }
 semver = "1.0.28"
 serde = { workspace = true, features = ["derive"] }
 serde_json.workspace = true
+sevenz-rust2 = { version = "0.29.0", default-features = false, features = ["deflate"] }
 sha2 = "0.11.3"
 sysinfo = { version = "0.38.4", default-features = false, features = ["system", "disk"] }
+tar = { version = "0.4.47", default-features = false }
+tempfile = "3.27.0"
 thiserror.workspace = true
 tracing.workspace = true
 walkdir = "3.1.0"
 zip = { version = "9.9.0", default-features = false, features = ["deflate"] }
 
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61.2", features = ["Win32_Storage_FileSystem", "Win32_Security_Credentials"] }
+
 [lints]
 workspace = true
 
 [dev-dependencies]
-tempfile = "3.27.0"
+sevenz-rust2 = { version = "0.29.0", default-features = false, features = ["compress"] }

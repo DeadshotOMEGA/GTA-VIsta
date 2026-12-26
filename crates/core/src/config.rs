@@ -6,6 +6,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::crypto::sha256_bytes;
 use crate::error::{IoContext, Result};
+use crate::forge::Repo;
 use crate::model::BuildDef;
 use crate::paths::{Roots, expand_build_template, normalize};
 
@@ -28,8 +29,7 @@ pub struct Install {
     /// Shown to the user, e.g. "LarpCeption (LarpCity)".
     pub label: String,
     pub origin: Origin,
-    /// Where mods go, when it differs from the build's default (Americas Launcher starts VODKA with
-    /// `LARP_MODS_DIR` pointing elsewhere).
+    /// The launcher's resolved mods folder, independent of executable-relative scripts and plugins.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub mods_dir: Option<PathBuf>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -82,7 +82,8 @@ pub fn build_root(exe_dir: &Path) -> PathBuf {
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum SourceKind {
-    /// Another mod list in GTA VIsta's format. With a public key it is verified like the official one.
+    /// URL-backed source. Keep the existing wire format for saved profiles and shared lists.
+    /// A public key always identifies a signed catalog, never an unverified project.
     Registry {
         url: String,
         #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -100,6 +101,36 @@ pub struct SourceConfig {
     pub kind: SourceKind,
     #[serde(default = "yes")]
     pub enabled: bool,
+    /// Local subscription time. Older profiles have no equivalent date.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub added_at: Option<String>,
+}
+
+impl SourceConfig {
+    /// Resolve old Preview 2 GTA Hub links in place, retaining the ID, enabled flag and shared URL.
+    pub fn repository(&self) -> Option<Repo> {
+        match &self.kind {
+            SourceKind::Github { owner, repo } => Some(Repo {
+                host: "github.com".into(),
+                owner: owner.clone(),
+                name: repo.clone(),
+            }),
+            SourceKind::Registry {
+                url,
+                public_key: None,
+            } => Repo::source_page(url).filter(|r| !r.is_github()),
+            SourceKind::Registry {
+                public_key: Some(_),
+                ..
+            } => None,
+        }
+    }
+
+    pub fn matches(&self, other: &Self) -> bool {
+        self.id == other.id
+            || matches!((self.repository(), other.repository()),
+            (Some(a), Some(b)) if a.web().eq_ignore_ascii_case(&b.web()))
+    }
 }
 
 fn yes() -> bool {
@@ -114,9 +145,40 @@ pub enum ImportChoice {
     Declined,
 }
 
+#[derive(Debug, Default, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum LibrarySort {
+    NameDesc,
+    Updates,
+    Added,
+    Downloaded,
+    Installed,
+    Updated,
+    New,
+    Author,
+    Status,
+    Method,
+    Source,
+    Popular,
+    Category,
+    #[default]
+    #[serde(other)]
+    NameAsc,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub struct AppConfig {
     pub schema: u32,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub downloads_dir: Option<PathBuf>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub staging_dir: Option<PathBuf>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub applications_dir: Option<PathBuf>,
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub portwatch: std::collections::BTreeMap<String, String>,
+    #[serde(default)]
+    pub locations: std::collections::BTreeMap<String, crate::locations::GameLocations>,
     #[serde(default)]
     pub installs: Vec<Install>,
     #[serde(default)]
@@ -127,7 +189,15 @@ pub struct AppConfig {
     #[serde(default = "dark")]
     pub theme: String,
     #[serde(default)]
+    pub sidebar_collapsed: bool,
+    #[serde(default)]
+    pub library_sort: LibrarySort,
+    #[serde(default = "yes")]
+    pub auto_stage_downloads: bool,
+    #[serde(default)]
     pub sources: Vec<SourceConfig>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub repository_links: Vec<crate::repositories::RepositoryLinks>,
     #[serde(default)]
     pub first_run_done: bool,
     #[serde(default)]
@@ -147,11 +217,20 @@ impl Default for AppConfig {
     fn default() -> Self {
         Self {
             schema: 1,
+            downloads_dir: None,
+            staging_dir: None,
+            applications_dir: None,
+            portwatch: Default::default(),
+            locations: Default::default(),
             installs: vec![],
             active: None,
             language: None,
             theme: dark(),
+            sidebar_collapsed: false,
+            library_sort: LibrarySort::default(),
+            auto_stage_downloads: true,
             sources: vec![],
+            repository_links: vec![],
             first_run_done: false,
             americas_import: None,
             safety_notice_seen: false,
@@ -161,6 +240,16 @@ impl Default for AppConfig {
 }
 
 impl AppConfig {
+    /// A catalog lookup, duplicate link or refresh must never reset the addition date.
+    pub fn add_source(&mut self, mut source: SourceConfig) -> bool {
+        if self.sources.iter().any(|s| s.matches(&source)) {
+            return false;
+        }
+        source.added_at = Some(chrono::Utc::now().to_rfc3339());
+        self.sources.push(source);
+        true
+    }
+
     /// Loads the config; a missing file gives the defaults, a broken one is kept aside as `.corrupt`.
     pub fn load(path: &Path) -> Result<Self> {
         match std::fs::read(path) {
@@ -218,4 +307,43 @@ pub fn write_json_atomic<T: Serialize>(path: &Path, value: &T) -> Result<()> {
         f.sync_all().ctx(|| format!("writing {}", tmp.display()))?;
     }
     std::fs::rename(&tmp, path).ctx(|| format!("saving {}", path.display()))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::catalog::source_from_url;
+
+    #[test]
+    fn preview20_defaults_and_source_dates_survive_refresh_and_restart() {
+        let temp = tempfile::tempdir().unwrap();
+        let path = temp.path().join("config.json");
+        std::fs::write(&path, r#"{"schema":1,"sources":[{"kind":"github","owner":"example","repo":"old","id":"old","name":"old"}]}"#).unwrap();
+        let mut config = AppConfig::load(&path).unwrap();
+        assert!(config.auto_stage_downloads);
+        assert!(!config.sidebar_collapsed);
+        assert_eq!(config.library_sort, LibrarySort::NameAsc);
+        assert_eq!(
+            serde_json::to_string(&config.library_sort).unwrap(),
+            r#""name_asc""#
+        );
+        assert!(!config.add_source(source_from_url("github.com/example/old", None).unwrap()));
+        assert_eq!(config.sources[0].added_at, None);
+
+        let source = source_from_url("git.gtahub.st/example/new", None).unwrap();
+        assert!(config.add_source(source.clone()));
+        let stamp = config.sources[1].added_at.clone().unwrap();
+        assert!(chrono::DateTime::parse_from_rfc3339(&stamp).is_ok());
+        config.sources[1].enabled = false;
+        assert!(!config.add_source(source));
+        config.sources[1].enabled = true;
+        config.library_sort = LibrarySort::Updated;
+        config.auto_stage_downloads = false;
+        config.sidebar_collapsed = true;
+        config.save(&path).unwrap();
+        let saved = AppConfig::load(&path).unwrap();
+        assert_eq!(saved, config);
+        assert_eq!(saved.sources[1].added_at.as_deref(), Some(stamp.as_str()));
+        assert_eq!(saved.sources[0].added_at, None);
+    }
 }

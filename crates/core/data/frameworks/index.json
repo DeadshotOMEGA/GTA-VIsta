@@ -1,0 +1,965 @@
+{
+  "schema": 1,
+  "generated": "2026-12-20T22:22:30Z",
+  "builds": [
+    {
+      "id": "larpcity",
+      "name": "LarpCity",
+      "exe": [
+        "larp.exe"
+      ],
+      "mods_dirs": [
+        "{exe}/mods",
+        "{root}/mods",
+        "{localappdata}/larp/mods"
+      ],
+      "family": "larp",
+      "processes": [
+        "larp.exe",
+        "larp-znver5.exe"
+      ],
+      "play": {
+        "kind": "file",
+        "path": "{root}/larp-launcher.exe"
+      },
+      "detect": {
+        "files_near_exe": [],
+        "repo": "larpcity/larp"
+      },
+      "no_mods_env": "LARP_NO_MODS"
+    },
+    {
+      "id": "larp-more-better",
+      "name": "larp-more-better",
+      "exe": [
+        "larp.exe"
+      ],
+      "mods_dirs": [
+        "{exe}/mods",
+        "{root}/mods"
+      ],
+      "family": "larp",
+      "processes": [
+        "larp.exe",
+        "larp-znver5.exe"
+      ],
+      "play": {
+        "kind": "file",
+        "path": "{root}/larp-launcher.exe"
+      },
+      "detect": {
+        "files_near_exe": [
+          "../larp-launcher.exe"
+        ]
+      },
+      "no_mods_env": "LARP_NO_MODS"
+    },
+    {
+      "id": "vodka",
+      "name": "VODKA",
+      "exe": [
+        "vodka.exe"
+      ],
+      "mods_dirs": [
+        "{exe}/mods"
+      ],
+      "family": "larp",
+      "processes": [
+        "vodka.exe",
+        "vodka-launcher.exe"
+      ],
+      "play": {
+        "kind": "file",
+        "path": "{exe}/vodka-launcher.exe"
+      },
+      "no_mods_env": "LARP_NO_MODS"
+    },
+    {
+      "id": "clancy",
+      "name": "Clancy",
+      "exe": [
+        "clancy.exe"
+      ],
+      "mods_dirs": [
+        "{exe}/mods",
+        "{root}/mods",
+        "{localappdata}/clancy/mods"
+      ],
+      "processes": [
+        "clancy.exe"
+      ],
+      "no_mods_env": "CLANCY_NO_MODS"
+    },
+    {
+      "id": "darner",
+      "name": "Darner",
+      "exe": [
+        "darner.exe"
+      ],
+      "mods_dirs": [
+        "{localappdata}/darner/mods",
+        "{exe}/mods"
+      ],
+      "family": "victory",
+      "processes": [
+        "darner.exe"
+      ],
+      "exe_files": false,
+      "no_mods_env": "DARNER_NO_MODS"
+    },
+    {
+      "id": "victory",
+      "name": "VIctory",
+      "exe": [
+        "victory.exe"
+      ],
+      "mods_dirs": [
+        "{localappdata}/victory/mods"
+      ],
+      "family": "victory",
+      "processes": [
+        "victory.exe"
+      ],
+      "exe_files": false
+    },
+    {
+      "id": "victory-bogdy",
+      "name": "VIctory Bogdy",
+      "exe": [
+        "victory-amd.exe"
+      ],
+      "mods_dirs": [
+        "{exe}/mods"
+      ],
+      "family": "victory",
+      "processes": [
+        "victory-amd.exe"
+      ],
+      "play": {
+        "kind": "file",
+        "path": "{exe}/PLAY.cmd"
+      },
+      "no_mods_env": "BOGDY_NO_MODS"
+    }
+  ],
+  "mods": [],
+  "framework_rules": {
+    "revision": 1,
+    "frameworks": [
+      {
+        "id": "native",
+        "name": "Native mod loader",
+        "files": [],
+        "requires": [],
+        "sources": [
+          "https://github.com/skuza-oss/vodka#mods"
+        ]
+      },
+      {
+        "id": "vise",
+        "name": "VISE",
+        "project": "https://github.com/letilav0/VISE",
+        "files": [
+          "vise_core.dll"
+        ],
+        "requires": [],
+        "sources": [
+          "https://github.com/letilav0/VISE",
+          "https://github.com/letilav0/VISE/releases/tag/v0.9.1"
+        ]
+      },
+      {
+        "id": "vicehook",
+        "name": "ViceHook",
+        "project": "https://github.com/0x000NULL/vicehook",
+        "files": [
+          "ViceHook.dll"
+        ],
+        "requires": [],
+        "sources": [
+          "https://github.com/0x000NULL/vicehook/blob/main/docs/INSTALL.md"
+        ]
+      },
+      {
+        "id": "vise-vicehook",
+        "name": "VISE ViceHook bridge",
+        "parent": "vise",
+        "files": [
+          "ViceHook.dll"
+        ],
+        "requires": [
+          {
+            "any_of": [
+              "vise"
+            ],
+            "optional": false
+          }
+        ],
+        "sources": [
+          "https://github.com/letilav0/VISE/blob/v0.9.1/docs/compat-layer.md",
+          "https://github.com/letilav0/VISE/releases/tag/v0.9.1"
+        ]
+      },
+      {
+        "id": "shvi",
+        "name": "ScriptHook VI",
+        "files": [
+          "ScriptHookVI.dll"
+        ],
+        "requires": [],
+        "sources": [
+          "https://github.com/letilav0/VISE/blob/v0.9.1/docs/compat-layer.md"
+        ]
+      },
+      {
+        "id": "vise-shvi",
+        "name": "VISE ScriptHook VI bridge",
+        "parent": "vise",
+        "files": [],
+        "requires": [
+          {
+            "any_of": [
+              "vise"
+            ],
+            "optional": false
+          }
+        ],
+        "sources": [
+          "https://github.com/letilav0/VISE/blob/v0.9.1/docs/compat-layer.md"
+        ]
+      },
+      {
+        "id": "kerosene",
+        "name": "Kerosene",
+        "project": "https://github.com/ACDevkit/Kerosene",
+        "files": [
+          "Kerosene.asi"
+        ],
+        "requires": [
+          {
+            "any_of": [
+              "vicehook"
+            ],
+            "optional": false
+          }
+        ],
+        "sources": [
+          "https://github.com/ACDevkit/Kerosene",
+          "https://github.com/letilav0/VISE/blob/v0.9.1/docs/compat-layer.md"
+        ]
+      },
+      {
+        "id": "vise-menu",
+        "name": "VISE Menu",
+        "parent": "vise",
+        "files": [
+          "vise-menu.asi"
+        ],
+        "requires": [
+          {
+            "any_of": [
+              "vise"
+            ],
+            "optional": false
+          }
+        ],
+        "sources": [
+          "https://github.com/letilav0/VISE",
+          "https://github.com/letilav0/VISE/releases/tag/v0.9.1"
+        ]
+      },
+      {
+        "id": "vise-luau",
+        "name": "VISE Luau",
+        "parent": "vise",
+        "files": [
+          "vise-luau.asi"
+        ],
+        "requires": [
+          {
+            "any_of": [
+              "vise"
+            ],
+            "optional": false
+          }
+        ],
+        "sources": [
+          "https://github.com/letilav0/VISE",
+          "https://github.com/letilav0/VISE/releases/tag/v0.9.1"
+        ]
+      },
+      {
+        "id": "vise-vfs",
+        "name": "VISE Virtual Filesystem",
+        "parent": "vise",
+        "files": [
+          "vise-vfs.asi"
+        ],
+        "requires": [
+          {
+            "any_of": [
+              "vise"
+            ],
+            "optional": false
+          }
+        ],
+        "sources": [
+          "https://github.com/letilav0/VISE",
+          "https://github.com/letilav0/VISE/releases/tag/v0.9.1"
+        ]
+      },
+      {
+        "id": "vise-mnk",
+        "name": "VISE Mouse & Keyboard",
+        "parent": "vise",
+        "files": [
+          "vise-mnk.asi"
+        ],
+        "requires": [
+          {
+            "any_of": [
+              "vise"
+            ],
+            "optional": false
+          }
+        ],
+        "sources": [
+          "https://github.com/letilav0/VISE",
+          "https://github.com/letilav0/VISE/releases/tag/v0.9.1"
+        ]
+      },
+      {
+        "id": "vise-textures",
+        "name": "VISE Textures",
+        "parent": "vise",
+        "files": [
+          "vise-textures.asi"
+        ],
+        "requires": [
+          {
+            "any_of": [
+              "vise"
+            ],
+            "optional": false
+          }
+        ],
+        "sources": [
+          "https://github.com/letilav0/VISE",
+          "https://github.com/letilav0/VISE/releases/tag/v0.9.1"
+        ]
+      },
+      {
+        "id": "uikit",
+        "name": "UiKit",
+        "files": [
+          "UiKit.dll"
+        ],
+        "requires": [],
+        "sources": [
+          "https://github.com/SirReborn/wardrobe-studio/blob/main/uikit/CMakeLists.txt"
+        ]
+      }
+    ],
+    "mods": [
+      {
+        "id": "too-much-baggage",
+        "name": "Too Much Baggage",
+        "project": "https://github.com/sjackp/Too-Much-Baggage",
+        "files": [
+          "StashBag.asi"
+        ],
+        "requires": [
+          {
+            "any_of": [
+              "vicehook"
+            ],
+            "optional": false
+          }
+        ],
+        "builds": [
+          "1.0.2.1"
+        ],
+        "sources": [
+          "https://github.com/sjackp/Too-Much-Baggage",
+          "https://github.com/sjackp/Too-Much-Baggage/releases/tag/v1.9.7"
+        ]
+      },
+      {
+        "id": "extendedshops",
+        "name": "ExtendedShops",
+        "project": "https://github.com/iMex6K/ExtendedShops",
+        "files": [
+          "ExtendedShops.asi"
+        ],
+        "requires": [
+          {
+            "any_of": [
+              "vise"
+            ],
+            "min": "0.7.1",
+            "optional": false
+          },
+          {
+            "any_of": [
+              "vise-luau"
+            ],
+            "optional": true
+          }
+        ],
+        "builds": [
+          "1.0.2.1"
+        ],
+        "sources": [
+          "https://github.com/iMex6K/ExtendedShops#install",
+          "https://github.com/iMex6K/ExtendedShops/wiki/Installation"
+        ]
+      },
+      {
+        "id": "extendedshops-icon",
+        "name": "ExtendedShops pause icon",
+        "files": [
+          "ExtendedShops_pause_icon.luau"
+        ],
+        "requires": [
+          {
+            "any_of": [
+              "vise-luau"
+            ],
+            "optional": false
+          }
+        ],
+        "builds": [
+          "1.0.2.1"
+        ],
+        "sources": [
+          "https://github.com/iMex6K/ExtendedShops/wiki/Installation",
+          "https://github.com/letilav0/VISE"
+        ]
+      },
+      {
+        "id": "vanity",
+        "name": "VanIty",
+        "project": "https://github.com/properrrr/VanIty",
+        "files": [
+          "VanIty.asi"
+        ],
+        "requires": [
+          {
+            "any_of": [
+              "vise"
+            ],
+            "optional": false
+          }
+        ],
+        "sources": [
+          "https://github.com/properrrr/VanIty"
+        ]
+      },
+      {
+        "id": "wardrobe-studio",
+        "name": "Wardrobe Studio",
+        "project": "https://github.com/SirReborn/wardrobe-studio",
+        "files": [
+          "WardrobeStudio.asi"
+        ],
+        "requires": [
+          {
+            "any_of": [
+              "vicehook",
+              "vise"
+            ],
+            "optional": false
+          },
+          {
+            "any_of": [
+              "uikit"
+            ],
+            "min": "1.1.0",
+            "optional": false
+          }
+        ],
+        "conflicts": [
+          {
+            "id": "vise",
+            "version": "0.9.0",
+            "code": "wardrobe_vise_090"
+          }
+        ],
+        "builds": [
+          "1.0.2.1"
+        ],
+        "sources": [
+          "https://github.com/SirReborn/wardrobe-studio#requirements",
+          "https://github.com/SirReborn/wardrobe-studio/blob/v1.0.6/shared/uikit.h",
+          "https://github.com/SirReborn/wardrobe-studio/blob/main/plugin/src/main.cpp",
+          "https://github.com/SirReborn/wardrobe-studio/releases/tag/v1.0.8"
+        ]
+      },
+      {
+        "id": "wardrobe-row",
+        "name": "Wardrobe Studio pause row",
+        "files": [
+          "0-WardrobeStudioRow.asi"
+        ],
+        "requires": [
+          {
+            "any_of": [
+              "vise"
+            ],
+            "min": "0.6.2",
+            "optional": false
+          }
+        ],
+        "builds": [
+          "1.0.2.1"
+        ],
+        "sources": [
+          "https://github.com/SirReborn/wardrobe-studio#requirements",
+          "https://github.com/SirReborn/wardrobe-studio/releases/tag/v1.0.8"
+        ]
+      },
+      {
+        "id": "wardrobe-archives",
+        "name": "Wardrobe Studio archives",
+        "files": [
+          "WardrobeStudioArchives.dll"
+        ],
+        "requires": [
+          {
+            "any_of": [
+              "native"
+            ],
+            "optional": false
+          }
+        ],
+        "builds": [
+          "1.0.2.1"
+        ],
+        "sources": [
+          "https://github.com/SirReborn/wardrobe-studio"
+        ]
+      },
+      {
+        "id": "homestead",
+        "name": "Homestead",
+        "project": "https://git.gtahub.st/seven/homestead",
+        "files": [
+          "homestead.dll"
+        ],
+        "requires": [
+          {
+            "any_of": [
+              "native"
+            ],
+            "optional": false
+          }
+        ],
+        "builds": [
+          "1.0.2.1"
+        ],
+        "sources": [
+          "https://git.gtahub.st/seven/homestead"
+        ]
+      },
+      {
+        "id": "glove-compartment",
+        "name": "Glove Compartment",
+        "project": "https://github.com/sjackp/glove-compartment",
+        "files": [
+          "Gloves.asi"
+        ],
+        "requires": [
+          {
+            "any_of": [
+              "vicehook"
+            ],
+            "optional": false
+          }
+        ],
+        "builds": [
+          "1.0.2.1"
+        ],
+        "sources": [
+          "https://github.com/sjackp/glove-compartment"
+        ]
+      },
+      {
+        "id": "hud-meters",
+        "name": "HUD Meters",
+        "project": "https://github.com/bwcon/vice-hud-meters",
+        "files": [
+          "HudMeters.asi"
+        ],
+        "requires": [
+          {
+            "any_of": [
+              "vicehook"
+            ],
+            "min": "0.9.0",
+            "optional": false
+          }
+        ],
+        "builds": [
+          "1.0.2.1"
+        ],
+        "sources": [
+          "https://github.com/bwcon/vice-hud-meters"
+        ]
+      },
+      {
+        "id": "persistent-cars",
+        "name": "Persistent Cars",
+        "project": "https://github.com/affifuddin-hazam/persistent-cars",
+        "files": [
+          "PersistentCars.asi"
+        ],
+        "requires": [
+          {
+            "any_of": [
+              "vicehook"
+            ],
+            "min": "0.10.0",
+            "optional": false
+          }
+        ],
+        "builds": [
+          "1.0.2.1"
+        ],
+        "sources": [
+          "https://github.com/affifuddin-hazam/persistent-cars"
+        ]
+      },
+      {
+        "id": "variable-weather",
+        "name": "VarIable Weather Everywhere",
+        "project": "https://github.com/Adstar123/VarIable-Weather-Everywhere",
+        "files": [
+          "VarIableWeather.dll"
+        ],
+        "requires": [
+          {
+            "any_of": [
+              "native"
+            ],
+            "optional": false
+          }
+        ],
+        "sources": [
+          "https://github.com/Adstar123/VarIable-Weather-Everywhere"
+        ]
+      },
+      {
+        "id": "x3gps",
+        "name": "x3GPS",
+        "project": "https://github.com/Alexr03/x3GPS",
+        "files": [
+          "x3GPS.dll"
+        ],
+        "requires": [
+          {
+            "any_of": [
+              "native"
+            ],
+            "optional": false
+          },
+          {
+            "any_of": [
+              "vicehook"
+            ],
+            "optional": true
+          }
+        ],
+        "builds": [
+          "1.0.2.1"
+        ],
+        "sources": [
+          "https://github.com/Alexr03/x3GPS"
+        ]
+      },
+      {
+        "id": "pandamart",
+        "name": "PandaMart",
+        "project": "https://github.com/Leering/PandaMart",
+        "files": [
+          "phonemod-v7.dll"
+        ],
+        "requires": [
+          {
+            "any_of": [
+              "native"
+            ],
+            "optional": false
+          },
+          {
+            "any_of": [
+              "vise"
+            ],
+            "optional": true
+          }
+        ],
+        "sources": [
+          "https://github.com/Leering/PandaMart"
+        ]
+      },
+      {
+        "id": "brians-marina",
+        "name": "Brian's Boatworks & Marina",
+        "project": "https://git.gtahub.st/sjackp/brians-boatworks-marina",
+        "files": [
+          "BriansMarina.dll"
+        ],
+        "requires": [
+          {
+            "any_of": [
+              "native"
+            ],
+            "optional": false
+          },
+          {
+            "any_of": [
+              "vise"
+            ],
+            "optional": true
+          }
+        ],
+        "builds": [
+          "1.0.2.1"
+        ],
+        "sources": [
+          "https://git.gtahub.st/sjackp/brians-boatworks-marina"
+        ]
+      },
+      {
+        "id": "show-me-the-logos",
+        "name": "Show Me the Logos",
+        "project": "https://github.com/rubidadium/show-me-the-logos",
+        "files": [
+          "show-me-the-logos.asi"
+        ],
+        "requires": [
+          {
+            "any_of": [
+              "vise"
+            ],
+            "min": "0.5.2",
+            "optional": false
+          }
+        ],
+        "builds": [
+          "1.0.2.1"
+        ],
+        "sources": [
+          "https://github.com/rubidadium/show-me-the-logos"
+        ]
+      },
+      {
+        "id": "rich-presence",
+        "name": "GTA VI Discord Rich Presence",
+        "project": "https://github.com/michaelpopi1/GTA-VI-Rich-Presence",
+        "files": [
+          "discord_rpc.luau"
+        ],
+        "requires": [
+          {
+            "any_of": [
+              "vise-luau"
+            ],
+            "optional": false
+          }
+        ],
+        "builds": [
+          "1.0.2.1"
+        ],
+        "sources": [
+          "https://github.com/michaelpopi1/GTA-VI-Rich-Presence"
+        ]
+      },
+      {
+        "id": "fishing-reimagined",
+        "name": "Fishing Reimagined",
+        "files": [
+          "fishing_business_v020_inventory.luau"
+        ],
+        "requires": [
+          {
+            "any_of": [
+              "vise-luau"
+            ],
+            "optional": false
+          }
+        ],
+        "builds": [
+          "1.0.2.1"
+        ],
+        "sources": [
+          "https://github.com/Likesmod/Fishing-Reimagined"
+        ]
+      },
+      {
+        "id": "fishing-keep",
+        "name": "Fishing Reimagined KEEP launcher",
+        "files": [
+          "fr-keep-launcher.asi"
+        ],
+        "requires": [
+          {
+            "any_of": [
+              "vise"
+            ],
+            "optional": false
+          }
+        ],
+        "sources": [
+          "https://github.com/Likesmod/Fishing-Reimagined"
+        ]
+      },
+      {
+        "id": "fishing-weight",
+        "name": "Fishing Reimagined weight plugin",
+        "files": [
+          "weight-tap.asi"
+        ],
+        "requires": [
+          {
+            "any_of": [
+              "vise"
+            ],
+            "optional": false
+          }
+        ],
+        "sources": [
+          "https://github.com/Likesmod/Fishing-Reimagined"
+        ]
+      },
+      {
+        "id": "auto-tracker",
+        "name": "Auto Tracker",
+        "files": [
+          "auto_tracker.luau"
+        ],
+        "requires": [
+          {
+            "any_of": [
+              "vise-luau"
+            ],
+            "optional": false
+          }
+        ],
+        "sources": [
+          "https://github.com/letilav0/VISE"
+        ]
+      },
+      {
+        "id": "realistic-diving",
+        "name": "Realistic Diving",
+        "files": [
+          "realistic_diving.luau"
+        ],
+        "requires": [
+          {
+            "any_of": [
+              "vise-luau"
+            ],
+            "optional": false
+          }
+        ],
+        "sources": [
+          "https://github.com/letilav0/VISE"
+        ]
+      },
+      {
+        "id": "xbox-fight-guide",
+        "name": "Xbox Fight Guide",
+        "files": [
+          "XboxFightGuide.luau"
+        ],
+        "requires": [
+          {
+            "any_of": [
+              "vise-luau"
+            ],
+            "optional": false
+          }
+        ],
+        "sources": [
+          "https://github.com/letilav0/VISE"
+        ]
+      },
+      {
+        "id": "vice-patch",
+        "name": "Vice Patch",
+        "project": "https://github.com/HexAbyss/vice-patch",
+        "files": [
+          "VicePatch.dll"
+        ],
+        "requires": [
+          {
+            "any_of": [
+              "native"
+            ],
+            "optional": false
+          }
+        ],
+        "sources": [
+          "https://github.com/HexAbyss/vice-patch"
+        ]
+      },
+      {
+        "id": "real-car-logos",
+        "name": "Real Car Logos",
+        "project": "https://github.com/robin00795/gta6-real-car-logos",
+        "files": [
+          "carswap.dll"
+        ],
+        "requires": [
+          {
+            "any_of": [
+              "native"
+            ],
+            "optional": false
+          }
+        ],
+        "builds": [
+          "1.0.2.1"
+        ],
+        "sources": [
+          "https://github.com/robin00795/gta6-real-car-logos"
+        ]
+      },
+      {
+        "id": "sumonoir-achievements",
+        "name": "SumoNoir Achievements",
+        "project": "https://github.com/Sumo1433/SumoNoir-Achievements",
+        "files": [],
+        "requires": [
+          {
+            "any_of": [
+              "native"
+            ],
+            "optional": false
+          }
+        ],
+        "sources": [
+          "https://github.com/Sumo1433/SumoNoir-Achievements"
+        ]
+      },
+      {
+        "id": "enhanced-achievements",
+        "name": "GTA VI Achievements Enhanced",
+        "project": "https://github.com/AliAkczaa/gta-vi-achievements-enhanced",
+        "files": [],
+        "requires": [
+          {
+            "any_of": [
+              "native"
+            ],
+            "optional": false
+          }
+        ],
+        "sources": [
+          "https://github.com/AliAkczaa/gta-vi-achievements-enhanced"
+        ]
+      }
+    ]
+  }
+}

@@ -70,6 +70,7 @@ fn entry(dir: &Path, m: &M) -> ModEntry {
                 .collect();
             zip(&zp, &refs);
             ModVersion {
+                identity: None,
                 version: v.to_string(),
                 released: format!(
                     "2026-12-0{}T12:00:00Z",
@@ -282,6 +283,7 @@ fn main() {
             generated: "2026-12-12T00:00:00Z".into(),
             builds: aviary_core::catalog::default_builds(),
             mods: entries,
+            framework_rules: None,
         },
     };
     aviary_core::catalog::write_signed_index(&index, &sk, &root.join("registry")).unwrap();

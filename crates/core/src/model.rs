@@ -12,6 +12,9 @@ pub const SCHEMA: u32 = 1;
 pub struct BuildsFile {
     pub schema: u32,
     pub builds: Vec<BuildDef>,
+    /// Optional advisory metadata, independent of mod listings and deployment rules.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub framework_rules: Option<crate::framework_rules::FrameworkRules>,
 }
 
 /// One kind of build (LarpCity, VODKA, ...).
@@ -141,9 +144,30 @@ pub struct ModEntry {
 impl ModEntry {
     /// The newest version that is still downloadable, by semver where possible, else by release date.
     pub fn latest(&self) -> Option<&ModVersion> {
-        self.versions.iter().filter(|v| v.available).max_by(|a, b| {
-            compare_versions(&a.version, &b.version).then(a.released.cmp(&b.released))
-        })
+        let mods = self
+            .versions
+            .iter()
+            .any(|v| v.available && !v.version.to_ascii_lowercase().starts_with("app-v"));
+        let rows = || {
+            self.versions.iter().filter(|v| {
+                v.available && (!mods || !v.version.to_ascii_lowercase().starts_with("app-v"))
+            })
+        };
+        let numeric = rows().all(|v| release_number(&v.version).is_some());
+        rows()
+            .enumerate()
+            .max_by_key(|(i, v)| {
+                (
+                    numeric.then(|| release_number(&v.version)),
+                    v.identity.as_ref().is_some_and(|a| a.designated),
+                    v.identity
+                        .as_ref()
+                        .and_then(|a| a.published.as_deref())
+                        .unwrap_or(&v.released),
+                    std::cmp::Reverse(*i),
+                )
+            })
+            .map(|(_, v)| v)
     }
 
     pub fn version(&self, version: &str) -> Option<&ModVersion> {
@@ -232,7 +256,59 @@ pub enum BuildStatus {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct ReleaseIdentity {
+    pub asset_id: u64,
+    pub uploaded: Option<String>,
+    pub published: Option<String>,
+    pub designated: bool,
+}
+
+impl ReleaseIdentity {
+    pub fn same_asset(&self, other: &Self) -> bool {
+        self.asset_id == other.asset_id && self.uploaded == other.uploaded
+    }
+}
+
+/// Only comparable release numbers establish upgrade order. Sort labels separately.
+pub fn release_number(raw: &str) -> Option<(Vec<u64>, u8, u64)> {
+    static RX: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| {
+        regex::Regex::new(r"(?i)^v?([0-9]+(?:[.][0-9]+)*)(?:[-.]?(alpha|beta|rc)[.-]?([0-9]*))?(?:[+][a-z0-9_.-]+)?$").unwrap()
+    });
+    let c = RX.captures(raw.trim())?;
+    let mut nums = c[1]
+        .split('.')
+        .map(|s| s.parse::<u64>().ok())
+        .collect::<Option<Vec<_>>>()?;
+    while nums.last() == Some(&0) {
+        nums.pop();
+    }
+    let rank = match c.get(2).map(|s| s.as_str().to_ascii_lowercase()).as_deref() {
+        Some("alpha") => 0,
+        Some("beta") => 1,
+        Some("rc") => 2,
+        _ => 3,
+    };
+    let rev = c
+        .get(3)
+        .map(|s| s.as_str())
+        .filter(|s| !s.is_empty())
+        .unwrap_or("0")
+        .parse()
+        .ok()?;
+    if nums
+        .iter()
+        .chain([&rev])
+        .any(|&v| v > 9_007_199_254_740_991)
+    {
+        return None;
+    }
+    Some((nums, rank, rev))
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub struct ModVersion {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub identity: Option<ReleaseIdentity>,
     pub version: String,
     #[serde(default)]
     pub released: String,
@@ -454,4 +530,6 @@ pub struct Index {
     pub generated: String,
     pub builds: Vec<BuildDef>,
     pub mods: Vec<ModEntry>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub framework_rules: Option<crate::framework_rules::FrameworkRules>,
 }

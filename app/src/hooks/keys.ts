@@ -1,0 +1,16 @@
+export const keys = {
+  boot: ['boot'] as const,
+  catalog: ['catalog'] as const,
+  appearances: ['mod-appearances'] as const,
+  modImage: (key: string, revision: string) => ['mod-image', key, revision] as const,
+  installed: ['installed'] as const,
+  frameworks: ['frameworks'] as const,
+  rules: ['framework-rules'] as const,
+  releases: ['framework-releases'] as const,
+  manage: ['manage'] as const,
+  packages: ['packages'] as const,
+  repositories: ['repositories'] as const,
+  sources: ['sources'] as const,
+  storage: ['storage'] as const,
+  lists: ['lists'] as const,
+}

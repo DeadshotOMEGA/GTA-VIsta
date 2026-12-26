@@ -1,6 +1,8 @@
 //! Guesses install rules from an archive's file list. Used for mods from GitHub repos the user adds
 //! and by `registry-tools draft`; a curator always checks the result for the official list.
 
+use std::collections::HashSet;
+
 use crate::archive::{Entry, is_executable};
 use crate::model::InstallRule;
 
@@ -40,28 +42,73 @@ fn name_of(path: &str) -> &str {
     path.rsplit('/').next().unwrap_or(path)
 }
 
-/// Strips one top-level folder that wraps everything (`Kerosene-1.0/...`).
+fn deployment_dir(name: &str) -> bool {
+    name.eq_ignore_ascii_case("mods")
+        || BESIDE_EXE_DIRS
+            .iter()
+            .any(|dir| name.eq_ignore_ascii_case(dir))
+}
+
+/// Strip one packaging folder (`Kerosene-1.0/...`), but keep a lone deployment directory intact.
 fn common_top(entries: &[Entry]) -> Option<String> {
-    let first = entries.first()?.path.split('/').next()?.to_string();
-    if entries
-        .iter()
-        .all(|e| e.path.contains('/') && e.path.split('/').next() == Some(first.as_str()))
-    {
-        Some(format!("{first}/"))
-    } else {
-        None
+    let (first, _) = entries.first()?.path.split_once('/')?;
+    if deployment_dir(first) {
+        return None;
     }
+    entries
+        .iter()
+        .all(|e| {
+            e.path
+                .split_once('/')
+                .is_some_and(|(dir, _)| dir.eq_ignore_ascii_case(first))
+        })
+        .then(|| format!("{first}/"))
 }
 
 pub fn guess(entries: &[Entry]) -> Guess {
     let mut g = Guess::default();
     let top = common_top(entries).unwrap_or_default();
-    let rel = |p: &str| p.strip_prefix(top.as_str()).unwrap_or(p).to_string();
+    let mut handled = HashSet::new();
 
-    let mut handled = std::collections::HashSet::new();
-
-    // 1. Proxy DLLs and framework files go beside the exe, wherever they are in the zip.
+    // A loose mod may ship its data beside it, e.g. homestead.dll and Homestead/.
+    // Keep nested DLLs there too, before considering any of them as standalone loaders.
+    let stems: HashSet<_> = entries
+        .iter()
+        .filter_map(|e| {
+            let file = &e.path[top.len()..];
+            if file.contains('/')
+                || !is_loadable(file)
+                || PROXY_NAMES.contains(&file.to_ascii_lowercase().as_str())
+            {
+                return None;
+            }
+            Some(file.rsplit_once('.')?.0.to_ascii_lowercase())
+        })
+        .collect();
+    let mut included = HashSet::new();
     for e in entries {
+        let Some((dir, _)) = e.path[top.len()..].split_once('/') else {
+            continue;
+        };
+        let key = dir.to_ascii_lowercase();
+        if deployment_dir(dir) || !stems.contains(&key) {
+            continue;
+        }
+        handled.insert(e.path.clone());
+        if !is_executable(&e.path) && included.insert(key) {
+            g.rules.push(InstallRule {
+                from: format!("{top}{dir}/**"),
+                to: format!("{{mods}}/{dir}/"),
+                program: false,
+            });
+        }
+    }
+
+    // 1. Proxy DLLs and framework files go beside the exe.
+    for e in entries {
+        if handled.contains(&e.path) {
+            continue;
+        }
         let n = name_of(&e.path).to_ascii_lowercase();
         if PROXY_NAMES.contains(&n.as_str()) || BESIDE_EXE_FILES.contains(&n.as_str()) {
             let to = format!("{{exe}}/{}", name_of(&e.path));
@@ -121,7 +168,7 @@ pub fn guess(entries: &[Entry]) -> Guess {
         }
     }
 
-    // 4. Remaining loadable files go into the mods folder, keeping one sub-folder level.
+    // 4. Remaining loose loadable files go into the mods folder.
     for e in entries {
         if handled.contains(&e.path) || !is_loadable(&e.path) {
             continue;
@@ -132,8 +179,7 @@ pub fn guess(entries: &[Entry]) -> Guess {
             program: false,
         });
         handled.insert(e.path.clone());
-        let r = rel(&e.path);
-        if r.contains('/') {
+        if e.path[top.len()..].contains('/') {
             g.notes.push(format!(
                 "'{}' was inside a folder; check that it should go straight into mods",
                 e.path
@@ -204,6 +250,93 @@ mod tests {
                 .iter()
                 .any(|r| r.from == "VISE/plugins/**" && r.to == "{exe}/plugins/")
         );
+    }
+
+    #[test]
+    fn script_only_archive_does_not_need_a_dll_or_asi() {
+        let entries = [e("scripts/Patrol.luau")];
+        let plan = crate::rules::plan(&guess(&entries).rules, &entries).unwrap();
+        assert_eq!(plan.len(), 1);
+        assert_eq!(plan[0].to.to_string(), "{exe}/scripts/Patrol.luau");
+    }
+
+    #[test]
+    fn lone_deployment_folders_keep_their_destination_and_nested_assets() {
+        for (folder, file, target) in [
+            ("MoDs", "Camera.asi", "{mods}"),
+            ("ScRiPtS", "Camera.luau", "{exe}/scripts"),
+            ("PlUgInS", "Camera.dll", "{exe}/plugins"),
+        ] {
+            for (wrapper, other_case) in [("", ""), ("Pack-1.0/", "pack-1.0/")] {
+                let entries = [
+                    e(&format!("{wrapper}{folder}/{file}")),
+                    e(&format!("{other_case}{folder}/Camera/assets/Lens.json")),
+                    e(&format!("{wrapper}{folder}/install.bat")),
+                ];
+                let g = guess(&entries);
+                assert!(!g.uncertain);
+                let plan = crate::rules::plan(&g.rules, &entries).unwrap();
+                assert_eq!(plan.len(), 2);
+                for (source, relative) in [
+                    (&entries[0], file),
+                    (&entries[1], "Camera/assets/Lens.json"),
+                ] {
+                    assert!(plan.iter().any(|p| p.from == source.path
+                        && p.to.to_string() == format!("{target}/{relative}")));
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn loose_mod_keeps_only_its_matching_companion_tree() {
+        for (wrapper, file) in [("", "homestead.dll"), ("Pack/", "HOMESTEAD.asi")] {
+            let entries = [
+                file,
+                "Homestead/assets/Icon.png",
+                "Homestead/runtime/helper.dll",
+                "Homestead/runtime/version.dll",
+                "Homestead/install.exe",
+                "Homestead/init.bat",
+                "HomesteadExtras/Other.json",
+                "docs/README.md",
+                "Other/Homestead/extra.ini",
+            ]
+            .map(|p| e(&format!("{wrapper}{p}")));
+            let g = guess(&entries);
+            assert_eq!(g.rules.len(), 2);
+            assert!(g.claims.is_empty());
+            let plan = crate::rules::plan(&g.rules, &entries).unwrap();
+            assert_eq!(plan.len(), 4);
+            for input in &entries[..4] {
+                let destination = format!("{{mods}}/{}", &input.path[wrapper.len()..]);
+                assert!(
+                    plan.iter()
+                        .any(|p| p.from == input.path && p.to.to_string() == destination)
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn companion_rule_is_emitted_once_and_only_for_installable_assets() {
+        let entries = [
+            e("camera.asi"),
+            e("Camera.dll"),
+            e("Camera/update.exe"),
+            e("Camera/Lens.json"),
+            e("camera/More.png"),
+            e("Solo.dll"),
+            e("Solo/setup.exe"),
+        ];
+        let g = guess(&entries);
+        assert_eq!(
+            g.rules.iter().filter(|r| r.from.ends_with("/**")).count(),
+            1
+        );
+        let plan = crate::rules::plan(&g.rules, &entries).unwrap();
+        assert_eq!(plan.len(), 5);
+        assert!(plan.iter().all(|p| !is_executable(&p.from)));
     }
 
     #[test]

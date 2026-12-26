@@ -1511,3 +1511,156 @@ fn large_stage_decisions_are_ephemeral_and_require_the_same_download() {
     assert_eq!(stage.read_dir().unwrap().count(), 0);
     assert_eq!(http.requests.load(Ordering::Relaxed), 1);
 }
+
+fn retention_releases(
+    s: &Session,
+    catalog: &mut Catalog,
+    root: &Path,
+) -> Vec<aviary_core::packages::PackageInfo> {
+    let source = root.join("Test.asi");
+    (1..=5)
+        .rev() // A recently downloaded older version must not outrank newer releases.
+        .map(|n| {
+            let bytes = format!("Payload for release {n}");
+            fs::write(&source, &bytes).unwrap();
+            let tag = format!("v{n}.0");
+            let release = &mut catalog.mods[0].entry.versions[0];
+            release.version.clone_from(&tag);
+            release.asset.url =
+                format!("https://git.gtahub.st/seven/test/releases/download/{tag}/Test.asi");
+            release.asset.sha256 = sha256_bytes(bytes.as_bytes());
+            release.asset.size = bytes.len() as u64;
+            s.stage_local_release(catalog, "source:test", &tag, &source)
+                .unwrap()
+        })
+        .collect()
+}
+
+fn review_retention_install(
+    s: &Session,
+    tracker: &mut aviary_core::installation::Tracker,
+    id: &str,
+    runner: &Path,
+    chosen: &aviary_core::packages::PackageInfo,
+) -> aviary_core::installation::Confirmation {
+    use aviary_core::installation::{Confirmation, Draft};
+    let draft = Draft {
+        name: chosen.name.clone(),
+        project: chosen.project.clone(),
+        version: Some(chosen.version.clone()),
+        method: "manual".into(),
+        installer: None,
+        package_id: Some(chosen.id.clone()),
+    };
+    tracker
+        .start(s, id, draft.clone(), Arc::new(|_| {}))
+        .unwrap();
+    let staged = s.package_folder(&chosen.id, Folder::Staging).unwrap();
+    fs::copy(staged.join("Test.asi"), runner.join("mods/Test.asi")).unwrap();
+    let review = tracker.finish(s, id).unwrap();
+    Confirmation {
+        id: review.record.unwrap().id,
+        draft,
+        paths: vec!["{mods}/Test.asi".into()],
+        link: false,
+    }
+}
+
+#[test]
+fn retention_runs_only_after_save_and_protects_an_installed_older_release() {
+    let (root, mut s, mut catalog, _) = setup("Test.asi", b"fixture".to_vec());
+    let runner = root.path().join("runner");
+    let id = game(&mut s, &runner);
+    let packages = retention_releases(&s, &mut catalog, root.path());
+    let chosen = &packages[4]; // v1.0
+    let prunable = &packages[3]; // v2.0
+    let old_download = s.package_folder(&prunable.id, Folder::Downloads).unwrap();
+    let old_stage = s.package_folder(&prunable.id, Folder::Staging).unwrap();
+
+    let mut tracker = aviary_core::installation::Tracker::default();
+    let mut invalid = review_retention_install(&s, &mut tracker, &id, &runner, chosen);
+    invalid.paths.clear();
+    assert!(tracker.save_with_retention(&s, &id, invalid, None).is_err());
+    assert!(old_download.is_dir() && old_stage.is_dir());
+    tracker.cancel(&id).unwrap();
+    assert!(old_download.is_dir() && old_stage.is_dir());
+
+    fs::remove_file(runner.join("mods/Test.asi")).unwrap();
+    let valid = review_retention_install(&s, &mut tracker, &id, &runner, chosen);
+    let saved = tracker.save_with_retention(&s, &id, valid, None).unwrap();
+    assert_eq!(saved.record.version.as_deref(), Some("v1.0"));
+    assert_eq!(saved.retention.warnings, Vec::<String>::new());
+    assert_eq!(saved.retention.removed_versions, vec!["v2.0"]);
+    assert_eq!(saved.retention.reclaimed_bytes, prunable.size * 2);
+    assert!(!old_download.exists() && !old_stage.exists());
+    assert_eq!(
+        s.packages()
+            .into_iter()
+            .map(|p| p.version)
+            .collect::<std::collections::BTreeSet<_>>(),
+        ["v1.0", "v3.0", "v4.0", "v5.0"]
+            .into_iter()
+            .map(str::to_owned)
+            .collect(),
+    );
+    assert!(root.path().join("Test.asi").is_file());
+}
+
+#[test]
+fn retention_preserves_changed_and_unknown_files_and_honors_unlimited() {
+    let (root, mut s, mut catalog, _) = setup("Test.asi", b"fixture".to_vec());
+    let runner = root.path().join("runner");
+    let id = game(&mut s, &runner);
+    let packages = retention_releases(&s, &mut catalog, root.path());
+    let old_stage = s.package_folder(&packages[4].id, Folder::Staging).unwrap();
+    let extra = old_stage.join("player-notes.txt");
+    fs::write(&extra, b"Player data").unwrap();
+    let edited_stage = s.package_folder(&packages[3].id, Folder::Staging).unwrap();
+    let edited_payload = edited_stage.join("Test.asi");
+    let length = fs::metadata(&edited_payload).unwrap().len() as usize;
+    fs::write(&edited_payload, vec![b'x'; length]).unwrap();
+
+    s.config.release_retention = 0;
+    let mut tracker = aviary_core::installation::Tracker::default();
+    let valid = review_retention_install(&s, &mut tracker, &id, &runner, &packages[1]);
+    let saved = tracker.save_with_retention(&s, &id, valid, None).unwrap();
+    assert_eq!(saved.retention.reclaimed_bytes, 0);
+    assert!(saved.retention.warnings.is_empty());
+    assert_eq!(s.packages().len(), 5);
+
+    s.config.release_retention = 3;
+    let valid = review_retention_install(&s, &mut tracker, &id, &runner, &packages[0]);
+    let saved = tracker.save_with_retention(&s, &id, valid, None).unwrap();
+    assert_eq!(saved.record.version.as_deref(), Some("v5.0"));
+    assert_eq!(saved.retention.warnings.len(), 2, "{:?}", saved.retention);
+    assert_eq!(saved.retention.reclaimed_bytes, 0);
+    assert_eq!(fs::read(extra).unwrap(), b"Player data");
+    assert_eq!(fs::read(edited_payload).unwrap(), vec![b'x'; length]);
+    assert_eq!(s.packages().len(), 5);
+}
+
+#[test]
+fn retention_protects_a_release_detected_in_another_runner() {
+    let (root, mut s, mut catalog, _) = setup("Test.asi", b"fixture".to_vec());
+    let runner = root.path().join("runner");
+    let id = game(&mut s, &runner);
+    let other = root.path().join("other");
+    game(&mut s, &other);
+    let packages = retention_releases(&s, &mut catalog, root.path());
+    let installed_in_other = &packages[4];
+    let staged = s
+        .package_folder(&installed_in_other.id, Folder::Staging)
+        .unwrap();
+    fs::copy(staged.join("Test.asi"), other.join("mods/Test.asi")).unwrap();
+
+    let mut tracker = aviary_core::installation::Tracker::default();
+    let review = review_retention_install(&s, &mut tracker, &id, &runner, &packages[0]);
+    let saved = tracker.save_with_retention(&s, &id, review, None).unwrap();
+    assert_eq!(saved.retention.removed_versions, vec!["v2.0"]);
+    assert!(saved.retention.warnings.is_empty());
+    assert!(staged.join("Test.asi").is_file());
+    assert_eq!(
+        fs::read(other.join("mods/Test.asi")).unwrap(),
+        b"Payload for release 1"
+    );
+}

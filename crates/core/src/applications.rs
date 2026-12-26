@@ -165,6 +165,29 @@ fn find(store: &Store, s: &Session, url: &str) -> Result<String> {
     }
     Ok(key)
 }
+pub(crate) struct PackageReference {
+    pub project: String,
+    pub version: Option<String>,
+    pub receipt: Option<String>,
+}
+
+/// Retain packages for active, pending and recovery copies of linked applications.
+pub(crate) fn retention_references(s: &Session) -> Result<Vec<PackageReference>> {
+    Ok(load(s)?
+        .apps
+        .into_values()
+        .flat_map(|app| {
+            app.copies()
+                .map(|copy| PackageReference {
+                    project: app.project.clone(),
+                    version: copy.release.clone(),
+                    receipt: copy.receipt.clone(),
+                })
+                .collect::<Vec<_>>()
+        })
+        .collect())
+}
+
 /// Exclude all linked copies without probing their files or running processes.
 pub(crate) fn linked_roots(s: &Session) -> Result<Vec<PathBuf>> {
     Ok(load(s)?

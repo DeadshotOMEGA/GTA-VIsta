@@ -4,7 +4,7 @@ import { listen } from '@tauri-apps/api/event'
 import { useTranslation } from 'react-i18next'
 import { CheckCircle2, CircleAlert, FolderOpen, History, ScanLine, X } from 'lucide-react'
 import { api, sourceDisplay, toUiError } from '../api'
-import { tracking, type InstallDraft, type TrackingState } from '../installation'
+import { tracking, type InstallDraft, type ReleaseRetention, type TrackingState } from '../installation'
 import { Context, useInstallation, type InstallationContext, type Panel } from '../hooks/useInstallation'
 import { recordsFor, type TrackTarget, type RecordFilter } from '../hooks/installationView'
 import { useGameScan, useInstalled, useRefresh, useRepositories, useRules } from '../hooks/data'
@@ -27,6 +27,7 @@ export function InstallationProvider({ installId, children }: { installId?: stri
   const [preparing, setPreparing] = useState<PreparingStep>('validating')
   const [error, setError] = useState('')
   const [saved, setSaved] = useState('')
+  const [retention, setRetention] = useState<ReleaseRetention | null>(null)
   const [expected, setExpected] = useState<string | null>(null)
   const active = useRef(installId)
   useEffect(() => { active.current = installId }, [installId])
@@ -37,6 +38,7 @@ export function InstallationProvider({ installId, children }: { installId?: stri
     setPanel(null)
     setError('')
     setSaved('')
+    setRetention(null)
     setExpected(null)
     setBusy(false)
   }
@@ -58,7 +60,7 @@ export function InstallationProvider({ installId, children }: { installId?: stri
   const state = status.data
   const record = state?.record
   const locked = busy || state?.phase === 'watching' || state?.phase === 'review'
-  const dismiss = () => { setError(''); setSaved('') }
+  const dismiss = () => { setError(''); setSaved(''); setRetention(null) }
   const show = (next: Panel) => { dismiss(); setPanel(next) }
   const close = () => show(null)
   async function rescan() {
@@ -114,7 +116,8 @@ export function InstallationProvider({ installId, children }: { installId?: stri
     void transition(async game => {
       const result = await tracking.save(game, record.id, draft, paths, link, reviewed)
       if (active.current === game) {
-        setSaved(result.name)
+        setSaved(result.record.name)
+        setRetention(result.retention)
         refreshMods()
         void rescan()
       }
@@ -124,7 +127,7 @@ export function InstallationProvider({ installId, children }: { installId?: stri
 
   const value: InstallationContext = {
     locked, enabled: !!installId, records: report.isError ? undefined : report.data, reportStatus: report.status, state,
-    rescan, refresh, show, busy, error: panel ? '' : error, saved, dismiss,
+    rescan, refresh, show, busy, error: panel ? '' : error, saved, retention, dismiss,
     finish: () => void transition(tracking.finish),
     review: id => void transition(game => tracking.review(game, id)),
     openStage: id => {
@@ -175,15 +178,34 @@ export function TrackButton({ compact, onOpen, label, disabled, ...target }: Tra
   </button>
 }
 
+function formatRetentionBytes(bytes: number) {
+  const [unit, divisor] = bytes >= 1_000_000
+    ? ['megabyte', 1_000_000]
+    : bytes >= 1_000 ? ['kilobyte', 1_000] : ['byte', 1]
+  return new Intl.NumberFormat('en', { maximumFractionDigits: 1, style: 'unit', unit }).format(bytes / divisor)
+}
+
 export function InstallationBanner() {
   const { t } = useTranslation()
-  const { state, show, busy, finish, openStage, saved, error, dismiss } = useInstallation()
+  const { state, show, busy, finish, openStage, saved, retention, error, dismiss } = useInstallation()
   const watching = state?.phase === 'watching'
   const record = state?.record
   return <>
     {(saved || error) && <div className="install-notice" role={error ? 'alert' : 'status'}>
       {error ? <CircleAlert size={16} /> : <CheckCircle2 size={16} />}
-      <span>{error || t('installation.saved') + ' · ' + saved}</span>
+      <div>
+        <span>{error || t('installation.saved') + ' · ' + saved}</span>
+        {!!retention?.reclaimed_bytes && <p className="small">{t('installation.retentionRemoved', {
+          size: formatRetentionBytes(retention.reclaimed_bytes),
+        })}</p>}
+        {!!retention?.removed_versions.length && <p className="small">
+          {t('installation.retentionVersions', { versions: retention.removed_versions.join(', ') })}
+        </p>}
+        {!!retention?.warnings.length && <details className="small">
+          <summary>{t('installation.retentionWarnings')}</summary>
+          <ul>{retention.warnings.map((warning, index) => <li key={index}>{warning}</li>)}</ul>
+        </details>}
+      </div>
       <button className="btn-ghost" aria-label={t('common.close')} onClick={dismiss}><X size={16} /></button>
     </div>}
     {record && (watching || state.phase === 'review') && <aside className="install-watch">

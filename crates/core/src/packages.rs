@@ -22,8 +22,10 @@ use crate::session::Session;
 
 mod guide;
 mod inspection;
+mod retention;
 pub use guide::PackageGuidance;
 pub use inspection::StageInspection;
+pub use retention::RetentionReport;
 
 #[derive(Clone, Copy, Deserialize)]
 #[serde(rename_all = "lowercase")]

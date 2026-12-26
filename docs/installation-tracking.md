@@ -42,6 +42,21 @@ Finish or discard a session before switching games. Closing VIsta ends an unsave
 
 **Frameworks → VISE** retains the explicit confirmation and bundle checks for its supported `Install-VISE.cmd`. When approved, VIsta takes a baseline, verifies the command again and waits for it to exit. Check both the exit status and the proposed file changes. An exit code by itself cannot confirm that installation succeeded.
 
+## Keep older release files
+
+In **Settings → Downloads and storage**, choose how many versions to retain per
+project. The default is three. **Unlimited** keeps every version.
+
+VIsta applies the setting to Downloads and Staging after you save a tracked
+installation or update with a known release. A downloaded file and its staged
+copy count together. VIsta also keeps releases in use and folders whose
+contents it cannot verify, including stages with files you added or edited.
+Folders in previous storage locations require manual cleanup.
+
+Review later, Discard, and edits to existing history leave package files in
+place. After cleanup, the installation banner shows the recovered space and
+any files VIsta could not safely remove.
+
 ## Read and correct history
 
 In **Installations → Installation history**, expand a saved entry. VIsta shows the recorded time separately from installer time or tracking start and end times. It checks whether files still match. Use **Edit record** on a current installation to save a correction. The previous entry remains visible. Use **Edit project** in Installations to change a project URL.

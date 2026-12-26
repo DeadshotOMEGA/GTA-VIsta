@@ -2,7 +2,7 @@
 use super::{AppState, Res, UiError, blocking, lock};
 use aviary_core::{
     installation::{
-        self as core, Confirmation, Draft, InstallationReport, Record, TrackingFolder,
+        self as core, Confirmation, Draft, InstallationReport, SavedInstallation, TrackingFolder,
         TrackingState,
     },
     locations::{self, ResolvedLocations},
@@ -175,11 +175,15 @@ pub(super) async fn tracking_save(
     paths: Vec<String>,
     link: bool,
     reviewed: Option<String>,
-) -> Res<Record> {
+) -> Res<SavedInstallation> {
     let app = app.inner().clone();
     blocking(move || {
+        let _guard = app
+            .installer
+            .try_lock()
+            .map_err(|_| UiError::from("Wait for the VISE installer to close.".to_owned()))?;
         let s = lock(&app.session);
-        Ok(lock(&app.tracker).save_reviewed(
+        Ok(lock(&app.tracker).save_with_retention(
             &s,
             &install_id,
             Confirmation {

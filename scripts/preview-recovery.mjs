@@ -67,7 +67,7 @@ export function recoveryFixture({page, result, examples, component, boot, find, 
           record:{id:'record',name:'LootGoblinTracker',source:'Tracked installation',method:'bat',version:'1.6.3',project,confidence:'detected',warnings:[],
             files:[{path:old,change:'added',size:123,selected:false,linkable:false},{path:script,change:'modified',size:512,selected:true,linkable:true}]}})
           break
-        case 'tracking_save':check(args.reviewed==='manual-review','Missing duplicate acknowledgement');saved=true;return send({id:'record',name:'LootGoblinTracker'})
+        case 'tracking_save':check(args.reviewed==='manual-review','Missing duplicate acknowledgement');saved=true;return send({record:{id:'record',name:'LootGoblinTracker'},retention:{removed_versions:[],reclaimed_bytes:0,warnings:[]}})
         case 'framework_scan':
           return send({install_id:'example',runner:'VODKA',runner_dir:runner,fingerprint:'location',scanned_at:new Date().toISOString(),rules_origin:'bundled',
             components:[{...component,version:'0.9.5'},{...component,id:'shvi',path:'{mods}/ScriptHookVI.dll',version:null,abi:'1.0',project:null,name:'ScriptHookVI'}],

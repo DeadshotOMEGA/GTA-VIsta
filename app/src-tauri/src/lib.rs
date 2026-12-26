@@ -154,6 +154,7 @@ struct Boot {
     sidebar_collapsed: bool,
     library_sort: LibrarySort,
     auto_stage_downloads: bool,
+    release_retention: u8,
     safety_notice_seen: bool,
     installs: Vec<aviary_core::config::Install>,
     active: Option<String>,
@@ -183,6 +184,7 @@ fn boot_info(s: &Session) -> Boot {
         sidebar_collapsed: s.config.sidebar_collapsed,
         library_sort: s.config.library_sort,
         auto_stage_downloads: s.config.auto_stage_downloads,
+        release_retention: s.config.release_retention,
         safety_notice_seen: s.config.safety_notice_seen,
         installs: s.config.installs.clone(),
         active: s.config.active.clone(),
@@ -204,6 +206,7 @@ struct Prefs {
     sidebar_collapsed: Option<bool>,
     library_sort: Option<LibrarySort>,
     auto_stage_downloads: Option<bool>,
+    release_retention: Option<u8>,
     first_run_done: Option<bool>,
     safety_notice_seen: Option<bool>,
     americas_declined: Option<bool>,
@@ -223,6 +226,14 @@ async fn set_prefs(app: AppState<'_>, prefs: Prefs) -> Res<Boot> {
         }
         if let Some(auto) = prefs.auto_stage_downloads {
             config.auto_stage_downloads = auto;
+        }
+        if let Some(limit) = prefs.release_retention {
+            if limit > aviary_core::config::MAX_RELEASE_RETENTION {
+                return Err("Choose a release limit from 1 to 20, or Unlimited."
+                    .to_owned()
+                    .into());
+            }
+            config.release_retention = limit;
         }
         if let Some(t) = prefs.theme {
             config.theme = t;
@@ -1792,7 +1803,7 @@ async fn storage(app: AppState<'_>) -> Res<Storage> {
     blocking(move || Ok(storage_info(&lock(&app.session)))).await
 }
 
-/// Only prune the legacy installation cache. Player downloads and stages always survive.
+/// This button prunes only the legacy cache. Release retention runs after a tracked installation.
 #[tauri::command]
 async fn clean_up(app: AppState<'_>) -> Res<Storage> {
     let app = app.inner().clone();

@@ -120,6 +120,7 @@ export interface Boot {
   sidebar_collapsed: boolean
   library_sort: string
   auto_stage_downloads: boolean
+  release_retention: number
   first_run_done: boolean
   language: string | null
   theme: string
@@ -488,6 +489,7 @@ export const api = {
     sidebar_collapsed?: boolean
     library_sort?: string
     auto_stage_downloads?: boolean
+    release_retention?: number
     language?: string | null
     theme?: string
     first_run_done?: boolean

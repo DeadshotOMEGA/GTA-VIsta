@@ -1,6 +1,10 @@
 # GTA VIsta
 
-GTA VIsta is an independent Windows mod manager based on [aVIary](https://github.com/CrumbleCode/aVIary). Preview 31 runs on Windows x64. Starting with 0.1.1-preview.31 the desktop interface and installer use English only. Its installer is for local testing and automatic application updates are disabled.
+GTA VIsta is an independent Windows mod manager based on [aVIary](https://github.com/CrumbleCode/aVIary). Preview 32 runs on Windows x64. Starting with 0.1.1-preview.31 the desktop interface and installer use English only. Its installer is for local testing and automatic application updates are disabled.
+
+## [Installation and storage in Preview 32](docs/preview-32.md)
+
+Review staged shortcuts before installing. Wait for the first snapshot, then use the folders VIsta opens. Settings controls how many downloaded and staged versions to keep after a successful save.
 
 ## [GitHub connection](docs/github-connection.md)
 
@@ -290,18 +294,18 @@ npm.cmd run tauri -- dev
 
 The first preparation downloads the pinned Windows Python distribution and VISE resources and checks their SHA-256 digests. Later builds can reuse the verified resources. Players do not need a system Python installation.
 
-To keep the Preview 31 build separate, run these commands from the repository root after installing dependencies.
+To keep the Preview 32 build separate, run these commands from the repository root after installing dependencies.
 
 ```powershell
-$env:CARGO_TARGET_DIR = Join-Path (Get-Location).Path 'target\preview-31'
+$env:CARGO_TARGET_DIR = Join-Path (Get-Location).Path 'target\preview-32'
 Set-Location app
 npm.cmd run package:windows
 Set-Location ..
 ```
 
-The executable and bundled resources are in `target/preview-31/release/`. The local installer, portable ZIP and SHA-256 checksums are written to `dist/` at the repository root. The installer uses the current Windows account and is unsigned. Release builds always use the embedded verification key. The catalog signing key is separate from application signing and is never needed to build the app.
+The executable and bundled resources are in `target/preview-32/release/`. The local installer, portable ZIP and SHA-256 checksums are written to `dist/` at the repository root. The installer uses the current Windows account and is unsigned. Release builds always use the embedded verification key. The catalog signing key is separate from application signing and is never needed to build the app.
 
-Run `node scripts/test-preview-network.mjs` after the frontend build for 159 offline UI checks using Microsoft Edge. Use `--project-details` for 12 drawer scenarios, `--key-bindings` for 30 keyboard checks, `--import-zip` for six ZIP import and size-limit checks, `--portable` for 10 Preview 23 checks, `--recovery` for 11 Preview 22 checks, `--library` for 17 navigation, layout and action checks, `--inventory` for nine loader and conflict checks, `--appearance` for six rename and clipboard image checks, `--large-stage` for the eight large-file checks, `--tracking` for the 14 installation and history checks, `--discover` for the seven Mod Library status, filter and recovery checks, `--guides` to include five more installation guide scenarios, `--link-only` for the four project picker checks, `--groups` for the four project grouping checks or `--project-only` for the six shared project checks. Add `--screenshots` to save simulated tracking, custom cover, Mod Library, source, project linking, grouping, API Usage and recovery examples to `dist/`. The checks use a temporary browser profile and a simulated desktop connection.
+Run `node scripts/test-preview-network.mjs` after the frontend build for 159 offline UI checks using Microsoft Edge. Use `--project-details` for 12 drawer scenarios, `--key-bindings` for 30 keyboard checks, `--import-zip` for six ZIP import and size-limit checks, `--portable` for 10 Preview 23 checks, `--recovery` for 11 Preview 22 checks, `--library` for 17 navigation, layout and action checks, `--inventory` for nine loader and conflict checks, `--appearance` for six rename and clipboard image checks, `--large-stage` for the eight large-file checks, `--tracking` for the installation and history checks, `--discover` for the seven Mod Library status, filter and recovery checks, `--guides` to include five more installation guide scenarios, `--link-only` for the four project picker checks, `--groups` for the four project grouping checks or `--project-only` for the six shared project checks. Add `--screenshots` to save simulated tracking, custom cover, Mod Library, source, project linking, grouping, API Usage and recovery examples to `dist/`. The checks use a temporary browser profile and a simulated desktop connection.
 
 With 7-Zip installed, run `node scripts/test-preview-resources.mjs` from the repository root after packaging. It compares both payloads and exercises the offline tools without installing the app. For portable testing, extract the whole ZIP and keep the `diagnostics` directory beside `gtavista.exe`. Both builds use WebView2 and share the current user’s VIsta profile.
 

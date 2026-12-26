@@ -44,7 +44,9 @@ pub use editor::Proposal;
 pub use handbook::Results;
 mod parse;
 mod review;
+mod staged;
 pub use review::{apply_reviews, decide};
+pub use staged::{StagedBindings, scan_staged};
 
 use crate::{
     Result,
@@ -357,6 +359,7 @@ struct Scan<'a> {
     ctx: &'a Context,
     report: Report,
     cache: &'a Cache,
+    staged: bool,
     next: Cache,
     seen: BTreeSet<String>,
     claims: BTreeMap<String, Action>,
@@ -500,7 +503,7 @@ impl Scan<'_> {
             return;
         }
         match directory(dir) {
-            Ok(false) if depth == 0 && token != "{runner}" => return,
+            Ok(false) if depth == 0 && token != "{runner}" && !self.staged => return,
             Ok(true) => (),
             _ => {
                 self.gap("access");
@@ -539,7 +542,9 @@ impl Scan<'_> {
             };
             let name = entry.file_name().to_string_lossy().to_string();
             let lower_name = name.to_lowercase();
-            if prune(&lower_name) {
+            if prune(&lower_name)
+                || self.staged && crate::packages::stage_support_directory(&lower_name)
+            {
                 continue;
             }
             let path = entry.path();
@@ -565,7 +570,8 @@ impl Scan<'_> {
                 if matches!(
                     ext,
                     "ini" | "cfg" | "json" | "xml" | "toml" | "lua" | "luau"
-                ) || (matches!(ext, "md" | "txt")
+                ) || (!self.staged
+                    && matches!(ext, "md" | "txt")
                     && matches!(stem, "controls" | "hotkeys" | "readme"))
                 {
                     if meta.len() > FILE || meta.len() > TOTAL - self.report.bytes {
@@ -689,7 +695,7 @@ impl Scan<'_> {
             if f.name == "viseMenu" && owner.is_some() && version(&ctx.vise) == "0.9.7" {
                 f.default = Some("Insert / F4".into())
             }
-            if owner.is_none() && f.source != "guide" && f.name != "hudMenu" {
+            if owner.is_none() && !self.staged && f.source != "guide" && f.name != "hudMenu" {
                 f.confidence = "uncertain";
             }
             self.claim(o, &f, token, &hash)
@@ -763,6 +769,10 @@ fn prune(n: &str) -> bool {
 }
 
 pub fn scan(ctx: &Context, cache: &mut Cache) -> Report {
+    scan_scope(ctx, cache, false)
+}
+
+fn scan_scope(ctx: &Context, cache: &mut Cache, staged: bool) -> Report {
     let report = Report {
         workspace: workspace::Desk::default(),
         install_id: ctx.id.clone(),
@@ -786,6 +796,7 @@ pub fn scan(ctx: &Context, cache: &mut Cache) -> Report {
         ctx,
         report,
         cache,
+        staged,
         next: Cache::default(),
         seen: BTreeSet::new(),
         claims: BTreeMap::new(),
@@ -812,7 +823,9 @@ pub fn scan(ctx: &Context, cache: &mut Cache) -> Report {
     for (path, token, loader) in &ctx.roots {
         s.walk(path, token, loader, 0)
     }
-    s.defaults();
+    if !staged {
+        s.defaults();
+    }
     for mut a in s.claims.into_values() {
         if a.name == "hudMenu"
             && let [(token, v, h, owner)] = s.saved.as_slice()
@@ -852,7 +865,9 @@ pub fn scan(ctx: &Context, cache: &mut Cache) -> Report {
     s.report
         .actions
         .sort_by_key(|a| (a.key, a.provider.to_lowercase(), a.id.clone()));
-    review::classify(&mut s.report, &ctx.root_hash);
+    if !staged {
+        review::classify(&mut s.report, &ctx.root_hash);
+    }
     let Scan { next, report, .. } = s;
     *cache = next;
     report

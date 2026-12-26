@@ -2,6 +2,19 @@ export const bindingEn = {
   addFirst: "Choose a game to inspect local function keys.",
   badge_one: "{{count}} key needs review",
   badge_other: "{{count}} keys need review",
+  staged: {
+    title: "Staged key binding warnings",
+    checking: "Checking staged key bindings?",
+    failed: "Couldn?t check staged key bindings.",
+    clear: "No overlap found in the supported staged key bindings.",
+    partial: "Some bindings could not be checked.",
+    advisory: "Review the overlaps before installing. Tracking is still available.",
+    details_one: "Review {{count}} key overlap",
+    details_other: "Review {{count}} key overlaps",
+    conflict: "Conflict if installed",
+    package: "Staged package",
+    installed: "Installed",
+  },
   search: "Search key bindings",
   rescan: "Rescan",
   retry: "Retry",
@@ -121,6 +134,7 @@ export const bindingEn = {
 }
 
 export const bindingNl: typeof bindingEn = {
+  staged: bindingEn.staged,
   addFirst: "Kies een spel om de lokale functietoetsen te bekijken.",
   badge_one: "{{count}} toets te controleren",
   badge_other: "{{count}} toetsen te controleren",

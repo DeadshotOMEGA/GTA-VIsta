@@ -2009,6 +2009,7 @@ pub fn run() {
             framework_scan,
             inventory::review_duplicate,
             key_bindings::scan_key_bindings,
+            key_bindings::scan_staged_bindings,
             key_bindings::review_key_binding,
             key_bindings::change_binding,
             key_bindings::binding_readme,

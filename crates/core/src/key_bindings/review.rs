@@ -6,7 +6,7 @@ use crate::{
 use serde::Deserialize;
 use std::io::ErrorKind;
 
-fn separate(a: &Action, b: &Action) -> bool {
+pub(super) fn separate(a: &Action, b: &Action) -> bool {
     if a.chord != b.chord && a.chord.contains('+') && b.chord.contains('+') {
         return true;
     }
@@ -18,7 +18,7 @@ fn separate(a: &Action, b: &Action) -> bool {
             | ("onFoot", "driving")
     )
 }
-fn definite(a: &Action) -> bool {
+pub(super) fn definite(a: &Action) -> bool {
     matches!(a.confidence, "configured" | "declared") && a.context != "unknown"
 }
 fn count(r: &mut Report) {

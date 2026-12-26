@@ -211,6 +211,45 @@ fn game(s: &mut Session, path: &Path) -> String {
 }
 
 #[test]
+fn staged_bindings_use_the_managed_receipt_and_leave_installed_bindings_untouched() {
+    use aviary_core::{frameworks, key_bindings as keys};
+
+    let settings = b"toggle_key=F6";
+    let (root, mut s, catalog, http) = setup("Test.zip", zip(&[("plugins/Test.ini", settings)]));
+    let runner = root.path().join("game");
+    let id = game(&mut s, &runner);
+    // No binary owner has been identified for this setting, so the
+    // comparison should report an overlap with uncertain activation.
+    let other = runner.join("mods/Other.ini");
+    fs::write(&other, settings).unwrap();
+    let pkg = s
+        .download_mod(&catalog, "source:test", "v2.0", &|_, _| {})
+        .unwrap();
+    let path = s.package_folder(&pkg.id, Folder::Staging).unwrap();
+    let game = frameworks::scan(&s, &id, Some(&catalog)).unwrap();
+    let ctx = keys::Context::new(&s, &game, "fixture".into()).unwrap();
+    let installed = keys::scan(&ctx, &mut keys::Cache::default());
+
+    let report = keys::scan_staged(&s, &pkg.id, &installed).unwrap();
+    assert_eq!(report.warnings.len(), 1);
+    let finding = &report.warnings[0];
+    assert_eq!(finding.kind, "possible");
+    assert_eq!(finding.staged.chord, "F6");
+    assert_eq!(finding.staged.path.as_deref(), Some("plugins/Test.ini"));
+    assert_eq!(finding.installed.provider, "Other");
+    assert_eq!(installed.actions.len(), 1);
+    assert!(installed.groups.is_empty());
+    assert!(!s.dirs.home.join("bindings").exists());
+    assert_eq!(fs::read(&other).unwrap(), settings);
+    assert_eq!(fs::read(path.join("plugins/Test.ini")).unwrap(), settings);
+    assert_eq!(http.requests.load(Ordering::Relaxed), 1);
+
+    fs::remove_file(path.join("plugins/Test.ini")).unwrap();
+    assert!(keys::scan_staged(&s, &pkg.id, &installed).is_err());
+    assert_eq!(fs::read(other).unwrap(), settings);
+}
+
+#[test]
 fn framework_download_stages_only_the_verified_vise_runner_and_preserves_the_game() {
     const PROJECT: &str = "https://github.com/letilav0/VISE";
     const FILE: &str = "VISE-Runner-Bundle-1.2.0-windows-x64.zip";

@@ -71,6 +71,35 @@ pub(super) async fn scan_key_bindings(
 }
 
 #[tauri::command]
+pub(super) async fn scan_staged_bindings(
+    app: AppState<'_>,
+    install_id: String,
+    revision: String,
+    package_id: String,
+) -> Res<keys::StagedBindings> {
+    let app = app.inner().clone();
+    blocking(move || {
+        let session = scan_session(&app);
+        let ctx = app.keys.get(&session, &install_id, &revision)?;
+        let cached = lock(&app.keys.worker)
+            .1
+            .as_ref()
+            .filter(|r| r.revision == revision)
+            .cloned();
+        let installed = cached.unwrap_or_else(|| {
+            let mut r = keys::scan(&ctx, &mut Cache::default());
+            // Include observed bindings without recovering or saving workspace state.
+            keys::enrich(&session, &ctx, &mut r, false);
+            r
+        });
+        let result = keys::scan_staged(&session, &package_id, &installed)?;
+        app.keys.get(&lock(&app.session), &install_id, &revision)?;
+        Ok(result)
+    })
+    .await
+}
+
+#[tauri::command]
 pub(super) async fn review_key_binding(
     app: AppState<'_>,
     install_id: String,

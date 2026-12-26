@@ -16,6 +16,7 @@ import type { usePackageEvidence } from '../hooks/packageEvidence'
 import { Portable } from './Portable'
 import { TrackButton } from './Installation'
 import { Requirements } from './Requirements'
+import { StagedBindings } from './StagedBindings'
 import { ProjectInstructions, SafetyWarning } from './ProjectInstructions'
 import './InstallGuide.css'
 
@@ -262,6 +263,7 @@ export function InstallGuide({
       {warning && <SafetyWarning warning={warning} project={project} />}
       <h2>{w('Install & Update Guide', 'Installatie- en updategids')}</h2>
       {live && <TrackingControls />}
+      {pkg && game && !live && <StagedBindings pkg={pkg} report={report} />}
       <div className="pd-track">
         {!live &&
           !download.portable &&

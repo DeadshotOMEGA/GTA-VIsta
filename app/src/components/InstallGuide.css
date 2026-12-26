@@ -35,3 +35,16 @@
 .guide-project span { min-width: 0; overflow-wrap: anywhere; }
 .guide-author small { font-size: 12px; color: var(--text-3); }
 .guide-excerpt { width: 100%; padding: 10px 12px; border-radius: 8px; background: var(--surface-2); user-select: text; white-space: pre-wrap; max-height: 210px; overflow-y: auto; font-size: 13px; line-height: 1.6; }
+
+.guide-binding-check, .guide-binding-evidence {
+  display: grid; gap: 6px; min-width: 0;
+}
+.guide-binding-check .guide-files ul { max-height: 240px; }
+.guide-binding-check .guide-files li { padding: 8px 0; border-bottom: 1px solid var(--border); }
+.guide-binding-check .guide-files li:last-child { border-bottom: 0; }
+.guide-binding-pair {
+  display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,180px),1fr));
+  gap: 10px; margin-top: 4px;
+}
+.guide-binding-evidence { gap: 2px; overflow-wrap: anywhere; }
+.guide-binding-evidence small { color: var(--text-2); }

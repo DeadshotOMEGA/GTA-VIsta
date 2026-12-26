@@ -25,6 +25,7 @@ mod inspection;
 mod retention;
 pub use guide::PackageGuidance;
 pub use inspection::StageInspection;
+pub(crate) use inspection::support_directory as stage_support_directory;
 pub use retention::RetentionReport;
 
 #[derive(Clone, Copy, Deserialize)]
@@ -501,6 +502,16 @@ impl Session {
                 .ok_or_else(|| Error::Other("Invalid package path.".into()))?,
         )?;
         Ok(dir)
+    }
+
+    /// Read the receipt and verify the current stage without extracting anything.
+    pub(crate) fn package_stage(&self, id: &str) -> Result<(PackageInfo, PathBuf)> {
+        let receipt = read_receipt(&self.dirs, id)?;
+        let root = receipt
+            .staged(|p| validate_root(self, p).is_ok())
+            .ok_or_else(|| Error::Invalid("Stage the complete package first.".into()))?
+            .to_owned();
+        Ok((receipt.info, root))
     }
 
     pub(crate) fn app_stage(

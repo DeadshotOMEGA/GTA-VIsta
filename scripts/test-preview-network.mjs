@@ -173,7 +173,7 @@ function installationFixture(page, groups, vise, result) {
         report.history.unshift(saved)
         report.findings = report.findings.filter(e => e.id !== state.record.id)
         state = idle
-        return structuredClone(saved)
+        return structuredClone({ record: saved, retention: { removed_versions: [], reclaimed_bytes: 0, warnings: [] } })
       } else result.errors.push('Unexpected tracking command ' + cmd)
       return structuredClone(state)
     },

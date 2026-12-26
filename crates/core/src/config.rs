@@ -194,6 +194,10 @@ pub struct AppConfig {
     pub library_sort: LibrarySort,
     #[serde(default = "yes")]
     pub auto_stage_downloads: bool,
+    /// Downloaded and staged versions retained after a successful installation.
+    /// Zero keeps all versions.
+    #[serde(default = "default_release_retention")]
+    pub release_retention: u8,
     #[serde(default)]
     pub sources: Vec<SourceConfig>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -207,6 +211,12 @@ pub struct AppConfig {
     /// Overrides the official index URL (testing, mirrors).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub official_index_url: Option<String>,
+}
+
+pub const MAX_RELEASE_RETENTION: u8 = 20;
+
+fn default_release_retention() -> u8 {
+    3
 }
 
 fn dark() -> String {
@@ -229,6 +239,7 @@ impl Default for AppConfig {
             sidebar_collapsed: false,
             library_sort: LibrarySort::default(),
             auto_stage_downloads: true,
+            release_retention: default_release_retention(),
             sources: vec![],
             repository_links: vec![],
             first_run_done: false,
@@ -321,6 +332,7 @@ mod tests {
         std::fs::write(&path, r#"{"schema":1,"sources":[{"kind":"github","owner":"example","repo":"old","id":"old","name":"old"}]}"#).unwrap();
         let mut config = AppConfig::load(&path).unwrap();
         assert!(config.auto_stage_downloads);
+        assert_eq!(config.release_retention, 3);
         assert!(!config.sidebar_collapsed);
         assert_eq!(config.library_sort, LibrarySort::NameAsc);
         assert_eq!(

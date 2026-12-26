@@ -313,6 +313,24 @@ function Storage({ lang, boot }: { lang: string; boot: Boot }) {
             qc.setQueryData<Boot>(keys.boot, old => old && { ...old, auto_stage_downloads: b.auto_stage_downloads })
           })} />
       </div>
+      <div className="storage-folder">
+        <div>
+          <label htmlFor="release-retention"><strong>{t('settings.releaseRetention')}</strong></label>
+          <p id="release-retention-help" className="muted small">{t('settings.releaseRetentionHelp')}</p>
+        </div>
+        <select id="release-retention" className="select" aria-describedby="release-retention-help"
+          value={boot.release_retention ?? 3} disabled={busy}
+          onChange={event => {
+            const limit = Number(event.currentTarget.value)
+            void run(async () => {
+              const b = await api.setPrefs({ release_retention: limit })
+              qc.setQueryData<Boot>(keys.boot, old => old && { ...old, release_retention: b.release_retention })
+            })
+          }}>
+          {Array.from({ length: 20 }, (_, index) => index + 1).map(limit => <option key={limit} value={limit}>{limit}</option>)}
+          <option value={0}>{t('settings.retentionUnlimited')}</option>
+        </select>
+      </div>
       {storage.isError && <ErrorBox error={toUiError(storage.error)} compact action={() => void storage.refetch()} />}
       {(boot.preview_22 ? ['downloads', 'staging', 'applications'] as const : ['downloads', 'staging'] as const).map(folder => (
         <div className="storage-folder" key={folder}>

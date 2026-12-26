@@ -68,6 +68,17 @@ export interface TrackingStarted extends TrackingState {
   locations: TrackingLocations | null
 }
 
+export interface ReleaseRetention {
+  removed_versions: string[]
+  reclaimed_bytes: number
+  warnings: string[]
+}
+
+interface SavedInstallation {
+  record: InstallRecord
+  retention: ReleaseRetention
+}
+
 export const tracking = {
   report: (installId: string) => invoke<InstallationReport>('installation_report', { installId }),
   state: (installId: string) => invoke<TrackingState>('tracking_state', { installId }),
@@ -78,7 +89,7 @@ export const tracking = {
   cancel: (installId: string) => invoke<TrackingState>('tracking_cancel', { installId }),
   review: (installId: string, id: string) => invoke<TrackingState>('tracking_review', { installId, id }),
   save: (installId: string, id: string, draft: InstallDraft, paths: string[], link: boolean, reviewed?: string) =>
-    invoke<InstallRecord>('tracking_save', { installId, id, draft, paths, link, ...(reviewed ? { reviewed } : {}) }),
+    invoke<SavedInstallation>('tracking_save', { installId, id, draft, paths, link, ...(reviewed ? { reviewed } : {}) }),
 }
 
 // Only current observations are eligible for a version comparison. Historical

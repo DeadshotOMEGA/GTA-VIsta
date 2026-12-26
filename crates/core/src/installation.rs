@@ -292,7 +292,7 @@ fn key(links: &[RepositoryLinks], project: &str) -> String {
     RepositoryLinks::primary_for(links, project).to_ascii_lowercase()
 }
 
-fn project_key(r: &Record, links: &[RepositoryLinks]) -> String {
+pub(crate) fn project_key(r: &Record, links: &[RepositoryLinks]) -> String {
     r.project
         .as_deref()
         .map(|p| key(links, p))
@@ -1024,6 +1024,30 @@ impl Tracker {
         self.state(id)
     }
 
+    /// Keep cleanup tied to the committed installation. Correcting an old
+    /// history entry is an edit, and cannot authorize deleting package files.
+    pub fn save_with_retention(
+        &mut self,
+        s: &Session,
+        id: &str,
+        choice: Confirmation,
+        reviewed: Option<&str>,
+    ) -> Result<SavedInstallation> {
+        let active = self.active(id)?;
+        let should_clean = !active.correcting && active.record.started_at.is_some();
+        let record = self.save_reviewed(s, id, choice, reviewed)?;
+        let installed = record.source == "Verified reinstall"
+            || record.files.iter().any(|file| {
+                file.sha256.is_some() && matches!(file.change.as_str(), "added" | "modified")
+            });
+        let retention = if should_clean && installed {
+            s.retain_installed_releases(&record)
+        } else {
+            Default::default()
+        };
+        Ok(SavedInstallation { record, retention })
+    }
+
     pub fn save(&mut self, s: &Session, id: &str, choice: Confirmation) -> Result<Record> {
         self.save_reviewed(s, id, choice, None)
     }
@@ -1196,6 +1220,12 @@ impl Tracker {
         self.active = None;
         Ok(existing.unwrap_or(r))
     }
+}
+
+#[derive(Debug, Serialize)]
+pub struct SavedInstallation {
+    pub record: Record,
+    pub retention: crate::packages::RetentionReport,
 }
 
 #[derive(Deserialize)]

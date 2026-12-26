@@ -1,5 +1,5 @@
 import { createContext, useContext } from 'react'
-import type { InstallationReport, TrackingStarted, TrackingState } from '../installation'
+import type { InstallationReport, ReleaseRetention, TrackingStarted, TrackingState } from '../installation'
 import type { RecordFilter, TrackTarget } from './installationView'
 
 export type Panel = { kind: 'start'; target: TrackTarget } | { kind: 'history'; filter: RecordFilter } |
@@ -20,6 +20,7 @@ export interface InstallationContext {
   busy: boolean
   error: string
   saved: string
+  retention: ReleaseRetention | null
   dismiss: () => void
 }
 

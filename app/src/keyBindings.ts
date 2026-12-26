@@ -67,7 +67,7 @@ export interface Proposal {
 export interface Assignment {
   owner_path?: string
   stable?: string
-  edit?: { path: string; key: string; modifiers: boolean; reset: string | null } | null
+  edit?: { path: string; key: string; modifiers: boolean; unavailable?: number[]; reset: string | null } | null
   records?: string[]
   alternate?: string | null
   issue?: string | null
@@ -127,16 +127,71 @@ export const filters = [
 export type KeyFilter = (typeof filters)[number]
 export const functionKeys = Array.from({ length: 12 }, (_, i) => i + 1)
 
+const entries = (keys: Record<string, number>) => Object.entries(keys).map(([label, vk]) => [256 + vk, label] as const)
+const typing = entries({
+  ...Object.fromEntries(Array.from('ABCDEFGHIJKLMNOPQRSTUVWXYZ', (key) => [key, key.charCodeAt(0)])),
+  ...Object.fromEntries(Array.from('0123456789', (key) => [key, key.charCodeAt(0)])),
+  Space: 0x20,
+  Semicolon: 0xba, Equal: 0xbb, Comma: 0xbc, Minus: 0xbd, Period: 0xbe, Slash: 0xbf, Backquote: 0xc0,
+  BracketLeft: 0xdb, Backslash: 0xdc, BracketRight: 0xdd, Quote: 0xde, IntlBackslash: 0xe2,
+})
+const navigation = entries({
+  Left: 0x25, Up: 0x26, Right: 0x27, Down: 0x28, Home: 0x24, End: 0x23, PageUp: 0x21, PageDown: 0x22,
+  Backspace: 0x08, Insert: 0x2d, Delete: 0x2e, Enter: 0x0d, Tab: 0x09, Escape: 0x1b, CapsLock: 0x14,
+  PrintScreen: 0x2c, ScrollLock: 0x91, Pause: 0x13,
+})
+const keypad = [
+  ...entries({
+    ...Object.fromEntries(Array.from({ length: 10 }, (_, i) => ['Numpad' + i, 0x60 + i])),
+    NumpadMultiply: 0x6a, NumpadAdd: 0x6b, NumpadSeparator: 0x6c, NumpadSubtract: 0x6d,
+    NumpadDecimal: 0x6e, NumpadDivide: 0x6f, NumLock: 0x90,
+  }),
+  [512, 'NumpadEnter'] as const,
+]
+const otherFunctionKeys = functionKeys.map((key) => key + 12)
+const keyboardLabels = new Map([
+  ...[...functionKeys, ...otherFunctionKeys].map((key) => [key, 'F' + key] as const),
+  ...typing,
+  ...navigation,
+  ...keypad,
+])
+const keyboardIds = new Map(Array.from(keyboardLabels, ([id, key]) => [key, id]))
+export const keyboardGroups = {
+  keys: functionKeys,
+  extraFunction: otherFunctionKeys,
+  typing: typing.map(([id]) => id),
+  navigation: navigation.map(([id]) => id),
+  keypad: keypad.map(([id]) => id),
+}
+export type KeyboardGroup = keyof typeof keyboardGroups
+export const keyboardGroupNames = Object.keys(keyboardGroups) as KeyboardGroup[]
+export const allKeys = [...keyboardLabels.keys()]
+export const keyLabel = (key: number) => keyboardLabels.get(key) ?? ''
+export const chordKey = (chord: string) => keyboardIds.get(chord.split('+').at(-1) ?? '')
+export const keyGroup = (key: number) => keyboardGroupNames.find((group) => keyboardGroups[group].includes(key)) ?? 'keys'
+
+export function capturedKey(e: Pick<KeyboardEvent, 'code' | 'key' | 'isComposing'>) {
+  if (e.isComposing) return undefined
+  const normalized = e.key.length === 1 ? e.key.toUpperCase() : e.key.replace(/^Arrow/, '')
+  const candidate = e.code.startsWith('Numpad')
+    ? e.code === 'NumpadComma' ? 'NumpadSeparator' : e.code
+    : e.key === ' ' ? 'Space'
+    : keyboardIds.has(normalized) ? normalized
+    : /^[A-Za-z0-9]+$/.test(e.code) && /^[^\p{L}\p{N}]$/u.test(e.key) ? e.code : ''
+  return keyboardIds.get(candidate)
+}
+
 export const capability = (a: Assignment) => (a.edit ? 'editable' : a.configurable ? 'configure' : 'readonly')
-export const claims = (a: Assignment, k: number) => a.key === k || a.alternate?.split('+').at(-1) === 'F' + k
+export const claims = (a: Assignment, k: number) => a.key === k || !!a.alternate && chordKey(a.alternate) === k
 export function suggestions(r: BindingReport, a: Assignment) {
   if (!r.complete || !a.edit) return []
   const result: { key: string; rank: number }[] = []
-  for (const n of functionKeys) {
+  for (const n of allKeys) {
+    if (a.edit.unavailable?.includes(n)) continue
     if (a.alternate && claims(a, n)) continue
     const others = r.actions.filter((b) => b.active && b.id !== a.id && claims(b, n))
     for (const mod of a.edit.modifiers ? ['', 'Ctrl+', 'Shift+', 'Alt+'] : ['']) {
-      const key = mod + 'F' + n
+      const key = mod + keyLabel(n)
       if (key === a.edit.key) continue
       const separate = others.every(
         (b) =>
@@ -172,8 +227,8 @@ function matches(query: string, key: number, extra: string, alternate?: string |
     .split(/\s+/)
     .every((word) =>
       /^f\d+$/.test(word)
-        ? word === 'f' + key || word === alternate?.split('+').at(-1)?.toLowerCase()
-        : ('f' + key + ' ' + extra.toLowerCase()).includes(word),
+        ? word === keyLabel(key).toLowerCase() || word === alternate?.split('+').at(-1)?.toLowerCase()
+        : (keyLabel(key).toLowerCase() + ' ' + extra.toLowerCase()).includes(word),
     )
 }
 export function selectBindings(
@@ -184,9 +239,10 @@ export function selectBindings(
   inactive: boolean,
   project: (a: Assignment) => string,
   action: (a: Assignment) => string,
+  visibleKeys = functionKeys,
 ) {
   const available = report.complete
-    ? functionKeys.filter((k) => (!selected || k === selected) && status(report, k) === 'free' && matches(query, k, ''))
+    ? visibleKeys.filter((k) => (!selected || k === selected) && status(report, k) === 'free' && matches(query, k, ''))
     : []
   const rows = report.actions
     .filter((a) => {

@@ -92,3 +92,6 @@ button.kb-row:focus-visible { outline-offset: -2px }
   .kb-filters button { padding-inline: 9px }
   .kb-group button { display: grid }
 }
+
+.kb-key-groups { padding-block: 0 14px }
+.kb-group button, .kb-row kbd { min-width: 0; max-width: 100%; overflow-wrap: anywhere }

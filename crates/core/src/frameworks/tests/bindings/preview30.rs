@@ -68,13 +68,13 @@ fn readme_anchors_tags_cache_cooldown_and_privacy() {
         let lookup = |s: &str, force| keys::lookup(&w.session, project, Some("v4.1.1"), s, force);
         let count = http.0.lock().unwrap().len();
         let r = lookup(&format!("{project}#controls--hotkeys"), false).unwrap();
-        assert_eq!(r.findings.len(), 2);
+        assert_eq!(r.findings.len(), 3);
         assert!(r.sections[0].matched);
         assert_eq!(r.reference, "v4.1.1");
         assert!(
             r.findings
                 .iter()
-                .all(|v| matches!(v.chord.as_str(), "F2" | "F8"))
+                .all(|v| matches!(v.chord.as_str(), "F2" | "F8" | "Escape"))
         );
         assert!(r.warnings.len() >= 2 && !r.alternatives.is_empty());
         for clue in [
@@ -429,7 +429,7 @@ fn unsupported_formats_and_incompatible_backups_never_replace_settings() {
     assert_eq!(snapshot, w.snapshot());
     for text in [
         r#"{"version":99,"ui":{"toggle_vk":114}}"#,
-        r#"{"ui":{"toggle_vk":45}}"#,
+        r#"{"ui":{"toggle_vk":1}}"#,
         r#"{"ui":{"toggle_vk":"F4"}}"#,
     ] {
         w.put(MENU, text);
@@ -598,7 +598,7 @@ fn documented_actions_follow_verified_settings_without_mutating_the_mod() {
         .iter()
         .filter(|v| v.project.as_deref() == Some(project))
         .collect::<Vec<_>>();
-    assert_eq!(rows.len(), 2);
+    assert_eq!(rows.len(), 3);
     assert!(rows.iter().any(|a| {
         a.chord == "F3"
             && a.edit.is_some()
@@ -746,4 +746,27 @@ fn export_scope_and_destinations() {
             .unwrap()
             .contains("\"α, \"\"β\"\"\nγ\"")
     );
+}
+
+#[test]
+fn expanded_numeric_rebind_round_trip_and_unsupported_key() {
+    let w = world();
+    let id = menu(&desk(&w).1).stable.clone();
+    let snapshot = w.snapshot();
+    assert!(
+        send(
+            &w,
+            json!({"op":"edit","stable":id,"key":"NumpadEnter","kind":"save"})
+        )
+        .is_err()
+    );
+    assert_eq!(snapshot, w.snapshot());
+    apply(&w, &id, "Backspace", "save", None);
+    assert_eq!(menu(&desk(&w).1).chord, "Backspace");
+    apply(&w, &id, "1", "save", None);
+    assert_eq!(menu(&desk(&w).1).chord, "1");
+    apply(&w, &id, "Numpad1", "save", None);
+    assert_eq!(menu(&desk(&w).1).chord, "Numpad1");
+    apply(&w, &id, "1", "undo", None);
+    assert_eq!(menu(&desk(&w).1).chord, "1");
 }

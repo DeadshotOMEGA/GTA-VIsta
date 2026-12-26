@@ -506,3 +506,34 @@ fn kb02_exact_link_and_loader_change() {
     assert!(!r.actions.iter().any(|a| a.key == 1));
     assert!(r.groups.iter().any(|g| g.key == 10 && !g.reviewed));
 }
+
+#[test]
+fn kb_expanded_keys_detect_configuration_script_aliases_and_overlaps() {
+    let w = world();
+    w.put(
+        "plugins/expanded.ini",
+        "move_key=CONTROL+PageUp\nslot_key=1\ntool_key=F24",
+    );
+    w.put(
+        "scripts/expanded.luau",
+        r#"if vise.input.just_pressed("Ctrl+VK_PRIOR") then Jump() end
+if vise.input.just_pressed("Numpad1") then Dial() end
+if vise.input.just_pressed(A) then DynamicInput() end"#,
+    );
+    let r = observe(&w);
+    assert!(
+        r.actions
+            .iter()
+            .any(|a| a.chord == "Ctrl+PageUp" && a.name == "Jump")
+    );
+    assert!(r.actions.iter().any(|a| a.chord == "F24" && a.key == 24));
+    let one = r.actions.iter().find(|a| a.chord == "1").unwrap();
+    let pad = r.actions.iter().find(|a| a.chord == "Numpad1").unwrap();
+    assert_ne!(one.key, pad.key);
+    assert!(!r.actions.iter().any(|a| a.name == "DynamicInput"));
+    assert!(
+        r.groups
+            .iter()
+            .any(|g| g.kind != "contextual" && g.participants.len() == 2)
+    );
+}

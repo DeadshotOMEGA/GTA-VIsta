@@ -6,7 +6,7 @@ pub struct Export {
     pub format: String,
     pub current: bool,
     pub ids: Vec<String>,
-    pub available: Option<Vec<u8>>,
+    pub available: Option<Vec<keyboard::KeyId>>,
     #[serde(default)]
     pub labels: BTreeMap<String, [String; 2]>,
 }
@@ -86,8 +86,8 @@ pub fn render(r: &Report, q: &Export) -> Result<Vec<u8>> {
     }
     if !all && let Some(keys) = &q.available {
         for k in keys {
+            let label = keyboard::label(*k).ok_or_else(stale)?;
             if !r.complete
-                || !(1..=12).contains(k)
                 || r.actions.iter().any(|a| {
                     a.active
                         && (a.key == *k
@@ -101,7 +101,7 @@ pub fn render(r: &Report, q: &Export) -> Result<Vec<u8>> {
             }
             rows.push([
                 "".into(),
-                format!("F{k}"),
+                label.into_owned(),
                 "".into(),
                 "".into(),
                 "available".into(),

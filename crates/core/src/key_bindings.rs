@@ -2,6 +2,7 @@
 mod editor;
 mod export;
 mod handbook;
+mod keyboard;
 mod workspace;
 pub use export::{Export, render};
 pub use handbook::lookup;
@@ -105,7 +106,7 @@ pub struct Action {
     pub loader: &'static str,
     pub system: bool,
     pub name: String,
-    pub key: u8,
+    pub key: keyboard::KeyId,
     pub chord: String,
     pub context: &'static str,
     pub active: bool,
@@ -130,7 +131,7 @@ pub struct Evidence {
 #[derive(Clone, Serialize)]
 pub struct Group {
     pub id: String,
-    pub key: u8,
+    pub key: keyboard::KeyId,
     pub participants: Vec<String>,
     pub kind: &'static str,
     pub reason: &'static str,
@@ -375,7 +376,12 @@ impl Scan<'_> {
         *self.report.warnings.entry(reason).or_default() += 1;
     }
     fn claim(&mut self, o: &Owner, f: &Fact, token: &str, hash: &str) {
-        let Some((key, label)) = chord(&f.value) else {
+        let binding = if f.source == "setting" {
+            parse::setting_chord(&f.selector, &f.value)
+        } else {
+            chord(&f.value)
+        };
+        let Some((key, label)) = binding else {
             return;
         };
         let active = f.active && o.active;

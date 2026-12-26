@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { functionKeys, status, selectBindings, filters, suggestions } from '../src/keyBindings.ts'
+import { functionKeys, status, selectBindings, filters, suggestions, keyLabel, chordKey, capturedKey, keyboardGroups } from '../src/keyBindings.ts'
 
 const action = (key, id, active = true) => ({
   id,
@@ -112,4 +112,28 @@ test('suggestions rank unused, compatible modifiers, then context and exclude un
   assert.ok(picks.every((p, i) => !i || p.rank >= picks[i - 1].rank))
   assert.ok(!picks.some((p) => p.key === 'F4' || p.key.endsWith('F5')))
   assert.deepEqual(suggestions({ ...r, complete: false }, mine), [])
+})
+
+test('expanded keys have stable IDs and keypad capture stays distinct', () => {
+  const capture = (key, code) => capturedKey({ key, code, isComposing: false })
+  assert.equal(capture('F24', 'F24'), 24)
+  assert.equal(keyLabel(capture('a', 'KeyQ')), 'A')
+  assert.equal(keyLabel(capture('PageUp', 'PageUp')), 'PageUp')
+  assert.equal(keyLabel(capture('+', 'NumpadAdd')), 'NumpadAdd')
+  assert.equal(keyLabel(capture('+', 'Equal')), 'Equal')
+  assert.notEqual(capture('1', 'Digit1'), capture('1', 'Numpad1'))
+  assert.notEqual(capture('Enter', 'Enter'), capture('Enter', 'NumpadEnter'))
+  assert.equal(capture('Dead', 'Quote'), undefined)
+})
+test('alternate expanded bindings reserve the key in their keyboard group', () => {
+  const pageUp = chordKey('Ctrl+PageUp')
+  const one = chordKey('1')
+  const padOne = chordKey('Numpad1')
+  const main = { ...action(one, 'first'), chord: '1', alternate: 'PageUp' }
+  const keypad = { ...action(padOne, 'second'), chord: 'Numpad1' }
+  const r = { ...report, actions: [main, keypad], groups: [] }
+  const select = (chosen, visible) => selectBindings(r, 'all', chosen, '', false, (a) => a.provider, (a) => a.name, visible)
+  assert.deepEqual(select(pageUp, keyboardGroups.navigation).rows, [main])
+  assert.equal(select(null, keyboardGroups.navigation).available.includes(pageUp), false)
+  assert.deepEqual(select(padOne, keyboardGroups.keypad).rows, [keypad])
 })

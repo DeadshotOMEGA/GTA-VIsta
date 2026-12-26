@@ -51,6 +51,9 @@ VIsta applies the setting to Downloads and Staging after you save a tracked
 installation or update with a known release. A downloaded file and its staged
 copy count together. VIsta also keeps releases in use and folders whose
 contents it cannot verify, including stages with files you added or edited.
+The count can exceed the limit when several releases contain the same installed
+DLL or share an installed release tag. VIsta keeps those copies because it cannot
+reliably identify which one is still in use.
 Folders in previous storage locations require manual cleanup.
 
 Review later, Discard, and edits to existing history leave package files in

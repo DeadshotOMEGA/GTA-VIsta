@@ -45,12 +45,16 @@ impl Uses {
             || self
                 .keys
                 .contains(&(r.info.key.clone(), r.info.version.clone()))
-            || r.payloads.iter().any(|(path, hash)| {
-                let name = path.rsplit('/').next().unwrap_or(path).to_lowercase();
-                self.payloads.get(&name).is_some_and(|found| {
-                    found.contains(&None) || found.contains(&Some(hash.clone()))
-                })
-            })
+            || self.has_installed_payload(&r.payloads)
+    }
+
+    fn has_installed_payload(&self, payloads: &BTreeMap<String, String>) -> bool {
+        payloads.iter().any(|(path, hash)| {
+            let name = path.rsplit('/').next().unwrap_or(path).to_lowercase();
+            self.payloads
+                .get(&name)
+                .is_some_and(|found| found.contains(&None) || found.contains(&Some(hash.clone())))
+        })
     }
 }
 
@@ -453,5 +457,23 @@ impl Session {
             }
         }
         report
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn shared_installed_dll_protects_both_releases() {
+        let mut uses = Uses::default();
+        uses.payloads
+            .insert("shared.dll".into(), BTreeSet::from([Some("same".into())]));
+        for digest in ["old", "new"] {
+            let mut files = BTreeMap::from([("mods/Main.dll".into(), digest.into())]);
+            assert!(!uses.has_installed_payload(&files));
+            files.insert("mods/Shared.dll".into(), "same".into());
+            assert!(uses.has_installed_payload(&files));
+        }
     }
 }

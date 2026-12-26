@@ -138,7 +138,10 @@ function installationFixture(page, groups, vise, result) {
       if (cmd === 'tracking_state') return structuredClone(state)
       if (cmd === 'tracking_open_folder') {
         if (state.phase !== 'watching' || state.record.id !== args.id) throw Error('Unexpected folder request')
-        ;(result.folders ??= []).push(args.target)
+        result.folders ??= []
+        result.folders.push(args.target)
+        if (page === 'Tracking-Retry' && result.folders.length === 1)
+          throw {kind:'other',detail:'Could not open the folder'}
         return
       }
       result.tracking.push({ cmd, ...args })
@@ -194,7 +197,7 @@ async function exerciseTracking({ page, result, bridge, groups, find, all, enter
   }
   const history = '.manage-page .install-actions .install-history'
   const steps = result.tracking
-  const isStage = ['Tracking-Discover', 'Tracking-Preparing', 'Tracking-Ready', 'Tracking-Review', 'Tracking-Link', 'Tracking-Error'].includes(page)
+  const isStage = ['Tracking-Discover', 'Tracking-Preparing', 'Tracking-Retry', 'Tracking-Ready', 'Tracking-Review', 'Tracking-Link', 'Tracking-Error'].includes(page)
   const isExisting = ['Tracking-Detected', 'Tracking-Import'].includes(page)
   if (page === 'Tracking-Frameworks') {
     const details = all('.fw-page .install-details').find(el => el.textContent.includes('Install-VISE.cmd'))
@@ -279,6 +282,13 @@ async function exerciseTracking({ page, result, bridge, groups, find, all, enter
     check(isStage ? result.folders?.length === 1 && result.folders[0].kind === 'stage' : !result.folders,
       'Installer must open only its stage, and manual tracking must open nothing')
     if (page === 'Tracking-Ready') return
+    if (page === 'Tracking-Retry') {
+      check(find('.install-ready-folder [role=alert]') && find('.install-ready-path code'), 'Missing error or path')
+      await click('.install-ready-folder > button')
+      check(result.folders.length === 2 && !find('.install-ready-folder [role=alert]'), 'Failed to retry')
+      check(steps.length === 1 && find('.install-watch'), 'Retry restarted tracking')
+      return
+    }
     await click('dialog:has(.install-ready) .btn-primary')
     if (find('.drawer-close')) await click('.drawer-close')
     check(steps.length === 1 && steps[0]?.cmd === 'tracking_start', 'Failed to start')
@@ -607,7 +617,7 @@ function scenario(page, version, groups, installationFixture, exerciseTracking, 
   const largeRetry = ['Large-Retry', 'Large-Cancel', 'Large-Error'].includes(page)
   const largeFramework = page === 'Large-Frameworks'
   const tracking = page.startsWith('Tracking-')
-  const stagedTracking = ['Tracking-Discover', 'Tracking-Preparing', 'Tracking-Ready', 'Tracking-Review', 'Tracking-Link', 'Tracking-Error'].includes(page)
+  const stagedTracking = ['Tracking-Discover', 'Tracking-Preparing', 'Tracking-Retry', 'Tracking-Ready', 'Tracking-Review', 'Tracking-Link', 'Tracking-Error'].includes(page)
   const cards = page.startsWith('Discover') || guide || stagedTracking || large || !!appearanceFixture || !!extraFixture
   const language = page.endsWith('-NL') ? 'nl' : 'en'
   const base = Math.floor(Date.now() / 1000)
@@ -1426,7 +1436,7 @@ try {
   const links = ['Link-Sources', 'Link-Save', 'Link-Edit-NL', 'Link-Keyboard']
   const groups = ['Groups', 'Groups-Expanded', 'Groups-Edit', 'Groups-Search-NL']
   const project = ['Project', 'Project-Edit', 'Project-Detected-NL', 'Project-Save', 'Project-Error', 'Project-Clear']
-  const tracking = ['Discover', 'Preparing', 'Ready', 'Review', 'History', 'Detected', 'Watch', 'Import', 'Correction', 'Discard-NL', 'Link', 'Manual', 'Empty',
+  const tracking = ['Discover', 'Preparing', 'Retry', 'Ready', 'Review', 'History', 'Detected', 'Watch', 'Import', 'Correction', 'Discard-NL', 'Link', 'Manual', 'Empty',
     'Recover', 'Error', 'Frameworks'].map(name => 'Tracking-' + name)
   const library = Object.keys(libraryPages)
   const pageName = process.argv.find(v => v.startsWith('--page='))?.slice(7)
@@ -1458,7 +1468,7 @@ try {
     if (filterPages.includes(page) && page !== 'Discover-Filters') continue
     if (page.startsWith('Large-') && page !== 'Large-Stage') continue
     if (page.startsWith('Appearance-') && !['Appearance-Crop', 'Appearance-Discover'].includes(page)) continue
-    if (page.startsWith('Tracking-') && !['Tracking-Discover', 'Tracking-Preparing', 'Tracking-Ready', 'Tracking-Review', 'Tracking-History', 'Tracking-Detected', 'Tracking-Watch'].includes(page)) continue
+    if (page.startsWith('Tracking-') && !['Tracking-Discover', 'Tracking-Preparing', 'Tracking-Retry', 'Tracking-Ready', 'Tracking-Review', 'Tracking-History', 'Tracking-Detected', 'Tracking-Watch'].includes(page)) continue
     if (writeImages && !['Guide-Error', 'Guide-Empty', 'Project-Save', 'Project-Clear', 'Project-Error', 'Groups-Edit', 'Link-Save', 'Link-Keyboard',
       'Releases', 'Frameworks', 'Manage', 'Requirements', 'Search'].includes(page)) await inspect(page, true)
   }

@@ -1703,3 +1703,22 @@ fn retention_protects_a_release_detected_in_another_runner() {
         b"Payload for release 1"
     );
 }
+
+#[test]
+fn clear_project_packages_removes_all_verified_versions_and_preserves_local_files() {
+    let (root, mut s, mut catalog, _) = setup("Test.asi", b"fixture".to_vec());
+    let runner = root.path().join("runner");
+    game(&mut s, &runner);
+    let installed = runner.join("mods/Test.asi");
+    fs::create_dir_all(installed.parent().unwrap()).unwrap();
+    fs::write(&installed, b"installed").unwrap();
+    let packages = retention_releases(&s, &mut catalog, root.path());
+    let stage = s.package_folder(&packages[0].id, Folder::Staging).unwrap();
+    fs::write(stage.join("notes.txt"), b"player data").unwrap();
+    let result = s.clear_project_packages(&packages[0].id).unwrap();
+    assert_eq!(result.removed_versions.len(), 4);
+    assert_eq!(result.warnings.len(), 1);
+    assert_eq!(s.packages().len(), 1);
+    assert_eq!(fs::read(stage.join("notes.txt")).unwrap(), b"player data");
+    assert_eq!(fs::read(installed).unwrap(), b"installed");
+}

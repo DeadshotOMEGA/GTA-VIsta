@@ -474,6 +474,8 @@ export const api = {
   stageDownload: (id: string) => invoke<PackageInfo>('stage_download', { id }),
   confirmLargeStage: (id: string, digest: string) => invoke<PackageInfo>('confirm_large_stage', { id, digest }),
   dismissLargeStage: (id: string, digest: string) => invoke<void>('dismiss_large_stage', { id, digest }),
+  clearProjectPackages: (id: string) =>
+    invoke<import('./installation').ReleaseRetention>('clear_project_packages', { id }),
   openPackage: (id: string, folder: PackageFolder) => invoke<void>('open_package', { id, folder }),
   savePackageVersion: (installId: string, key: string, version: string | null) =>
     invoke<void>('save_package_version', { installId, key, version }),

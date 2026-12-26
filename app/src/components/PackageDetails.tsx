@@ -20,6 +20,7 @@ export function PackageDetails({ packages, installer }: { packages: PackageInfo[
   const reviewStage = useLargeStage()
   const catalog = useCatalog()
   const tracking = useInstallation()
+  const [confirmClear, setConfirmClear] = useState(false)
   const [selected, setSelected] = useState('')
   const [corrupt, setCorrupt] = useState('')
   const [busy, setBusy] = useState(false)
@@ -110,7 +111,24 @@ export function PackageDetails({ packages, installer }: { packages: PackageInfo[
           </button>
         )}
       </div>
-      {error && <small className="managed-warning" role="alert">{error}</small>}
+      <button type="button" className="btn-link danger" disabled={busy || tracking.locked}
+        onClick={() => { setError(''); setConfirmClear(true) }}>
+        Delete all downloads and staged files
+      </button>
+      {confirmClear && <Dialog open title="Delete project packages?" required={busy}
+        onClose={() => setConfirmClear(false)} actions={<>
+          <button type="button" className="btn-ghost" disabled={busy} onClick={() => setConfirmClear(false)}>Cancel</button>
+          <button type="button" className="btn-link danger" disabled={busy} onClick={() => void run(async () => {
+            const result = await api.clearProjectPackages(pkg.id)
+            setConfirmClear(false)
+            setError(result.warnings.map(sourceDisplay).join(' '))
+            void tracking.rescan()
+          })}>Delete all</button>
+        </>}>
+        <p>Delete verified downloads and staged files for every saved version of {pkg.name}. Installed mod files stay in place.</p>
+        {error && <small className="managed-warning" role="alert">{error}</small>}
+      </Dialog>}
+      {error && !confirmClear && <small className="managed-warning" role="alert">{error}</small>}
     </section>
   )
 }

@@ -1688,6 +1688,29 @@ async fn packages(app: AppState<'_>) -> Res<Vec<PackageInfo>> {
     blocking(move || Ok(lock(&app.session).packages())).await
 }
 
+#[tauri::command]
+async fn clear_project_packages(
+    app: AppState<'_>,
+    id: String,
+) -> Res<aviary_core::packages::RetentionReport> {
+    let app = app.inner().clone();
+    blocking(move || {
+        let session = lock(&app.session);
+        let tracker = lock(&app.tracker);
+        for game in &session.config.installs {
+            if tracker.state(&game.id)?.phase != "idle" {
+                return Err(
+                    "Finish or discard installation tracking before clearing packages."
+                        .to_string()
+                        .into(),
+                );
+            }
+        }
+        Ok(session.clear_project_packages(&id)?)
+    })
+    .await
+}
+
 /// A repository can replace an asset without changing the tag. The client's
 /// selection only guards against drift. The catalog supplies all transfer inputs.
 fn check_selection(catalog: &Catalog, key: &str, tag: &str, asset: &Asset) -> Res<()> {
@@ -2086,6 +2109,7 @@ pub fn run() {
             confirm_large_stage,
             dismiss_large_stage,
             open_package,
+            clear_project_packages,
             clean_up,
             diagnostics,
         ])

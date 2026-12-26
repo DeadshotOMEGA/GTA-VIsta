@@ -70,6 +70,7 @@ fn stage_report(path: PathBuf) -> Report {
             file_digest: None,
         },
         vise: None,
+        lootgoblin: Ok(None),
         vodka: false,
         root_hash: String::new(),
     };
@@ -191,6 +192,16 @@ mod tests {
                 .collect::<Vec<_>>(),
             ["Ctrl+F6", "F7"]
         );
+    }
+
+    #[test]
+    fn staged_keyboard_scans_use_expanded_keys_without_linked_app_defaults() {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path().canonicalize().unwrap();
+        fs::write(root.join("settings.ini"), "toggle_key=Ctrl+G").unwrap();
+        let report = stage_report(root);
+        assert_eq!(report.actions.len(), 1);
+        assert_eq!(report.actions[0].chord, "Ctrl+G");
     }
 
     #[test]

@@ -1,6 +1,7 @@
 // Synthetic desktop boundary. Exercise the production view, query cache and navigation offline.
 export const keyPages = [
   'Overview',
+  'Expanded',
   'Drawer',
   'Reviewed',
   'Partial',
@@ -439,6 +440,17 @@ export function keyFixture({ page, examples, find, all, enterText, boot }) {
       }
       check(all('.kb-keys button').length === 12 && badge() === '2', 'Missing keyboard or wrong key count')
       check(!find('.kb-page button[aria-pressed=true]:disabled'), 'Unexpected filter')
+      if (page === 'Keys-Expanded') {
+        const groups = all('.kb-key-groups button')
+        check(groups.length === 5, 'Missing keyboard groups')
+        for (const index of [1, 3, 4, 2]) {
+          await click(groups[index])
+          check(groups[index].getAttribute('aria-pressed') === 'true', 'Group selection lost')
+          check(all('.kb-keys button').length > 0, 'Empty keyboard group')
+        }
+        check(all('.kb-keys button').length >= 36, 'Missing letters or digits')
+        return
+      }
       if (page === 'Keys-Error') {
         check(scans === 2, 'Retry count')
         return

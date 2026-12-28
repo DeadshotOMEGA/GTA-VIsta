@@ -4,7 +4,7 @@ import { pathKey } from '../diagnostics.ts'
 import { matchStatus, projectVersion, repositoriesFor, repositoryRoot } from '../manage.ts'
 import { compareReleases, isNewerRelease, latestVersion } from '../releases.ts'
 
-export const priority = { changed: 0, update: 1, suggested: 2, unreadable: 3, linked: 4, detected: 4, saved: 5, unmatched: 6 }
+export const priority = { changed: 0, update: 1, suggested: 2, unreadable: 3, linked: 4, detected: 4, saved: 5, source: 6, unmatched: 7 }
 export interface ProjectDetails {
   name: string
   url: string

@@ -1,5 +1,5 @@
 import { IssueButton } from '../components/ProjectReview'
-import { releaseLabel } from '../releases'
+import { displayRelease, releaseDate } from '../releases'
 import { pluginChecks } from '../portable'
 import { useApps } from '../hooks/portable'
 import { LaunchReport } from '../components/LaunchReport'
@@ -17,13 +17,14 @@ import { networkMessage, showApiUsage } from '../network'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
-import { ChevronDown, ExternalLink, Files, Link2, Pencil, RefreshCw, RotateCw } from 'lucide-react'
-import { api, latestVersion, sourceDisplay, toUiError, type ManagedItem, type RepositoryLinks } from '../api'
+import { ChevronDown, ExternalLink, Files, Link2, Pencil, RefreshCw, RotateCw, X } from 'lucide-react'
+import { api, latestVersion, sourceDisplay, toUiError, type ManagedItem, type ModVersion, type RepositoryLinks } from '../api'
 import { EmptyIcon, Loading } from '../components/Visuals'
 import { ModCover } from '../components/ModCover'
 import { useAppearances, useModImage } from '../hooks/appearance'
 import { manageAppearances, matchesAppearance, type CardAppearance } from './manageAppearance'
 import { ErrorBox } from '../components/ErrorBox'
+import { Dialog } from '../components/Dialog'
 import { Requirements } from '../components/Requirements'
 import { BatchActions, ScriptDialog, ValidateScript } from '../components/ScriptValidation'
 import { useScripts } from '../hooks/diagnostics'
@@ -32,7 +33,7 @@ import { pathKey } from '../diagnostics'
 import { RepositoryButton } from '../components/RepositoryButton'
 import { MatchDialog } from '../components/MatchDialog'
 import { PackageDetails, VersionDialog } from '../components/PackageDetails'
-import { keys, modStatus, repositoriesFor, useCatalog, useFrameworks, useInstalled, useManagedFiles, usePackages, useRepositories, useRules } from '../hooks/data'
+import { keys, modStatus, repositoriesFor, useCatalog, useFrameworks, useInstalled, useManagedFiles, usePackages, useRepositories, useRules, useSources } from '../hooks/data'
 import { isNewerRelease, matchProject, repositoryRoot } from '../manage'
 import { fileCard, matchesQuery, priority, projectCards, type Card, type ProjectDetails } from './manageProjects'
 import './Manage.css'
@@ -60,7 +61,7 @@ function include(card: Card, filter: Filter): boolean {
   }
 }
 
-function ModCard({ onOpen, card, appearance, showFilename, focus, onFramework, links, featured, onEdit, onChecked, onVersion, validation, children, reveal }: {
+function ModCard({ onOpen, card, appearance, showFilename, focus, onFramework, links, featured, onEdit, onChecked, onVersion, validation, children, reveal, release, onRemove }: {
   onOpen: (key: string) => void
   children?: ReactNode
   reveal?: string
@@ -74,12 +75,16 @@ function ModCard({ onOpen, card, appearance, showFilename, focus, onFramework, l
   featured: boolean
   onEdit: () => void
   onVersion?: () => void
+  release?: ModVersion
+  onRemove?: () => void
   onChecked: (url: string, version: string | null) => void
 }) {
   const { t, i18n } = useTranslation()
   const { title, subtitle, status, version, latest, item, members } = card
   const nl = i18n.language === 'nl'
   const name = appearance?.alias ?? title
+  const latestDate = release?.version === latest ? releaseDate(release, i18n.language) : undefined
+  const removeLabel = nl ? `Verwijder ${name}` : `Remove ${name}`
   const watch = lookup(usePortWatch(), links?.primary_url ?? card.project)
   const remote = useWatchImage(!appearance?.revision ? watch?.banner || watch?.icon : undefined)
   const image = useModImage(appearance?.key, appearance?.revision) || remote
@@ -125,10 +130,14 @@ function ModCard({ onOpen, card, appearance, showFilename, focus, onFramework, l
   </button>
   return (
     <li ref={ref} tabIndex={focus ? -1 : undefined} data-project={members ? project : undefined}
-      className={'card managed-card ' + status + (featured ? ' featured' : '') + (members ? ' project-card' : '') + (expanded ? ' expanded' : '')}>
+      className={'card managed-card ' + status + (featured ? ' featured' : '') + (members ? ' project-card' : '') + (expanded ? ' expanded' : '')}
+      data-removable={!!onRemove || undefined}>
+      {onRemove && <button type="button" className="btn-icon managed-remove" aria-label={removeLabel} title={removeLabel} onClick={onRemove}>
+        <X size={15} />
+      </button>}
       <div className="managed-cover">
         <ModCover name={name} image={image} />
-        {status !== 'saved' && <span className={'badge ' + badge}>{t(card.review?.replacement ? 'release.replacement' : card.review?.current && status === 'linked' ? 'release.current' : 'manage.' + status)}</span>}
+        {status !== 'saved' && <span className={'badge ' + badge}>{t(card.review?.replacement ? 'release.replacement' : card.review?.current && status === 'linked' ? 'release.current' : status === 'source' ? 'release.source' : 'manage.' + status)}</span>}
         {card.review && <IssueButton review={card.review} onClick={()=>onOpen(appearance?.key ?? targetKey)}/>}
         {!members && (card.packages || (!item && !card.owned)) && include(card, 'installed') && <span className="badge works">{t('manage.installed')}</span>}
         {!card.enabled && <span className="badge plain">{t('common.off')}</span>}
@@ -164,7 +173,7 @@ function ModCard({ onOpen, card, appearance, showFilename, focus, onFramework, l
               <dt>{card.portable ? (nl ? 'Spelbestanden' : 'Game files') : t(card.component ? 'manage.projectVersion' : 'manage.installed')}</dt>
               <dd>{card.mixed ? t('manage.mixed') : version || t(item || members ? 'manage.unknown' : 'packages.notDetected')}</dd>
             </div>}
-            {latest && <div className="managed-latest"><dt>{t('manage.latest')}</dt><dd title={latest}>{releaseLabel(latest,card.review?.latest,i18n.language)}</dd></div>}
+            {latest && <div className="managed-latest"><dt>{t('manage.latest')}{latestDate && <time dateTime={release?.released}> · {latestDate}</time>}</dt><dd title={latest}>{displayRelease(latest)}</dd></div>}
             {(members || method) && <div className="project-method">
               <dt>{t('matchDialog.installMethod')}</dt>
               <dd>{method ? t(methods[method]) : t('manage.unknown')}
@@ -226,10 +235,12 @@ interface Props {
 }
 
 export function Manage({ downloads, focusPath, onFramework, installId, query, onClear, onOpen, onAddGame }: Props) {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
+  const nl = i18n.language === 'nl'
   const tracking = useInstallation()
   const installed = useInstalled()
   const catalog = useCatalog()
+  const sources = useSources()
   const appearances = displayOverrides(catalog.data?.mods ?? [], useAppearances().data, usePortWatch())
   const client = useQueryClient()
   const repositories = useRepositories().data
@@ -240,9 +251,30 @@ export function Manage({ downloads, focusPath, onFramework, installId, query, on
   const [editing, setEditing] = useState<ManagedItem | null>(null)
   const [editingProject, setEditingProject] = useState<ProjectDetails | null>(null)
   const [recording, setRecording] = useState<Card | null>(null)
+  const [removing, setRemoving] = useState<{ name: string; sourceId: string | null; packageId: string | null } | null>(null)
+  const [removeBusy, setRemoveBusy] = useState(false)
+  const [removeError, setRemoveError] = useState('')
   // An explicit project check is local to this screen. It never subscribes Discover to a new source.
   const [checked, setChecked] = useState<Record<string, string | null>>({})
   const projectKey = (url: string) => (repositoryRoot(repositoriesFor(repositories, url)?.primary_url ?? url) ?? url).toLowerCase()
+  const directSources = (sources.data ?? []).filter(s => s.removable && s.project)
+  const catalogEntry = (card: Pick<Card, 'key' | 'project'>) => catalog.data?.mods.find(m =>
+    m.key === card.key || !!card.project && projectKey(m.entry.homepage) === projectKey(card.project))
+  async function removeProject() {
+    if (!removing || removeBusy) return
+    setRemoveBusy(true)
+    setRemoveError('')
+    try {
+      const result = await api.removeUninstalledProject(removing.sourceId, removing.packageId)
+      await Promise.all([keys.sources, keys.catalog, keys.packages, keys.frameworks].map(queryKey => client.invalidateQueries({ queryKey })))
+      if (result.warnings.length) setRemoveError(result.warnings.map(sourceDisplay).join(' '))
+      else setRemoving(null)
+    } catch (error) {
+      setRemoveError(sourceDisplay(toUiError(error).detail))
+    } finally {
+      setRemoveBusy(false)
+    }
+  }
   const onChecked = (url: string, version: string | null) => {
     const key = projectKey(url)
     setChecked(old => old[key] === version ? old : { ...old, [key]: version })
@@ -349,6 +381,14 @@ export function Manage({ downloads, focusPath, onFramework, installId, query, on
       else if (existing.status === 'update' || existing.status === 'saved') existing.status = 'linked'
     }else display.push({key:entry?.key??app.project,project:app.project,title:entry?.entry.name??app.project.split('/').pop()!,subtitle:'',portable:app,game:installId??undefined,enabled:true,version:app.version??null,latest,status:update?'update':'linked'})
   }
+  for (const source of directSources) {
+    const project = source.project!
+    if (display.some(c => c.project && projectKey(c.project) === projectKey(project))) continue
+    const entry = catalogEntry({ key: source.id, project })
+    display.push({ key: entry?.key ?? source.id, project, title: entry?.entry.name ?? source.name,
+      subtitle: entry?.entry.author ?? '', enabled: true, version: null,
+      latest: entry && latestVersion(entry.entry)?.version, status: 'source' })
+  }
   if (byProject) for (const card of display) {
     if (!card.project) continue
     const review = downloads.forMod(downloads.projectMod(card.project)).review
@@ -365,6 +405,19 @@ export function Manage({ downloads, focusPath, onFramework, installId, query, on
     } else if (review.latest && isNewerRelease(review.latest.version, review.installed)) card.status = 'update'
   }
   const appearance = manageAppearances(display, catalog.data?.mods ?? [], repositories, appearances)
+  const hasInstallation = (c: Card): boolean =>
+    !!(c.item || c.owned || c.version || c.portable || c.mixed || c.members?.some(hasInstallation))
+  function removalFor(c: Card) {
+    if (tracking.locked || hasInstallation(c) ||
+      (installId && (!game || scan.isError || !scan.isSuccess || apps.isError))) return
+    const canonical = c.project && projectKey(c.project)
+    if (canonical && [...cards, ...display].some(other =>
+      other.project && projectKey(other.project) === canonical && hasInstallation(other))) return
+    const source = directSources.find(s => canonical && projectKey(s.project!) === canonical)
+    const pkg = c.packages?.[0]
+    if (!source && !pkg) return
+    return { name: appearance.get(c)?.alias ?? c.title, sourceId: source?.id ?? null, packageId: pkg?.id ?? null }
+  }
   const sortName = (c: Card) => !byProject && c.item ? c.title : appearance.get(c)?.alias ?? c.title
   const results = display.filter(c => matchesQuery(c, term, repositories) || matchesAppearance(appearance.get(c), term))
   const visible = results.filter(c => include(c, filter)).sort((a, b) => Number(!!b.packages) - Number(!!a.packages) ||
@@ -427,8 +480,8 @@ export function Manage({ downloads, focusPath, onFramework, installId, query, on
       {!visible.length ? (
         <section className="empty">
           <EmptyIcon />
-          <h2>{t(cards.length ? 'manage.noResults' : 'manage.empty')}</h2>
-          {cards.length ? <button type="button" className="btn-secondary" onClick={() => { setFilter('all'); onClear() }}>{t('manage.reset')}</button>
+          <h2>{t(display.length ? 'manage.noResults' : 'manage.empty')}</h2>
+          {display.length ? <button type="button" className="btn-secondary" onClick={() => { setFilter('all'); onClear() }}>{t('manage.reset')}</button>
             : <p>{t('manage.emptyHelp')}</p>}
         </section>
       ) : (
@@ -436,7 +489,11 @@ export function Manage({ downloads, focusPath, onFramework, installId, query, on
           {visible.map((c, i) => {
             const focus = focused(c) || !!c.members?.some(focused)
             const reveal = focus ? focusPath : term && c.members?.some(m => matchesQuery(m, term, repositories)) ? term : undefined
+            const removal = removalFor(c)
+            const entry = catalogEntry(c)
             return <ModCard onOpen={onOpen} key={c.key} card={c} appearance={appearance.get(c)} showFilename={!byProject && !!c.item}
+              release={c.review?.latest ?? (entry && latestVersion(entry.entry))}
+              onRemove={removal && (() => { setRemoveError(''); setRemoving(removal) })}
               onFramework={onFramework} links={repositoriesFor(repositories, c.project)}
               validation={validate(c)} focus={focus} reveal={reveal}
               featured={!c.members && i === 0 && c.status !== 'unmatched' && (!visible[1] || (c.packages ? !visible[1].packages : visible[1].status === 'unmatched'))}
@@ -473,6 +530,18 @@ export function Manage({ downloads, focusPath, onFramework, installId, query, on
           })}
         </ul>
       )}
+      {removing && <Dialog open required={removeBusy}
+        title={nl ? `${removing.name} verwijderen?` : `Remove ${removing.name}?`}
+        onClose={() => setRemoving(null)} actions={<>
+          <button type="button" className="btn-ghost" disabled={removeBusy} onClick={() => setRemoving(null)}>{t('common.cancel')}</button>
+          <button type="button" className="btn-link danger" disabled={removeBusy} onClick={() => void removeProject()}>
+            {nl ? 'Verwijderen' : 'Remove mod'}
+          </button>
+        </>}>
+        <p>{nl ? 'Verwijder de downloads, uitgepakte bestanden en gekoppelde modbronnen uit VIsta.' :
+          'Remove this project’s downloads, staged files, and linked mod sources from VIsta.'}</p>
+        {removeError && <small className="managed-warning" role="alert">{removeError}</small>}
+      </Dialog>}
       {installId && <ScriptDialog scripts={scripts} />}
       {installId && recording && <VersionDialog name={recording.title} version={recording.version} onClose={() => setRecording(null)} onSave={async version => {
         if (recording.item) await api.saveVersion(installId, recording.item, version)

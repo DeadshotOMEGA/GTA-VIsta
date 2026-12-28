@@ -5,7 +5,10 @@
 .manage-page .chips { margin: 20px 0; }
 .manage-page .chip span { margin-left: 4px; opacity: .8; font-variant-numeric: tabular-nums; }
 .manage-page .grid { grid-template-columns: repeat(auto-fill, minmax(min(100%, 274px), 1fr)); align-items: start; }
-.managed-card { min-width: 0; overflow-wrap: anywhere; }
+.managed-card { position: relative; min-width: 0; overflow-wrap: anywhere; }
+.managed-remove { position: absolute; inset: 6px 6px auto auto; z-index: 1; width: 28px; height: 28px; }
+.managed-remove:hover { color: var(--danger); }
+.managed-card[data-removable] .managed-cover { padding-inline-end: 38px; }
 .managed-card.suggested { border-color: var(--accent-glow); }
 .managed-cover { display: flex; align-items: center; gap: 6px; padding: 16px 16px 10px; flex-wrap: wrap; }
 .managed-cover img { display: block; width: min(112px, 100%); aspect-ratio: 2.15; border-radius: var(--radius-sm); margin-right: auto; }

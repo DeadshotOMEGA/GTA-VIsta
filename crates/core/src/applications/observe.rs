@@ -91,6 +91,16 @@ pub(super) fn read(c: &CopyInfo) -> Result<Observation> {
     })
 }
 
+pub(super) fn shortcut(c: &CopyInfo) -> Result<Observation> {
+    let exe = sha256_file(&c.root.join(&c.exe))?;
+    Ok(Observation {
+        stamp: exe.clone(),
+        exe,
+        version: None,
+        bundle: Tree::new(),
+    })
+}
+
 pub trait Processes {
     fn status(&self, root: &Path, exe: &str) -> &'static str;
 }
@@ -172,7 +182,7 @@ impl Runtime {
             .active
             .as_ref()
             .ok_or_else(|| invalid("Select an active application."))?;
-        validate_copy(s, c)?;
+        validate_launch_copy(s, a, c)?;
         if digest(a) != revision
             || a.pending.is_some()
             || sha256_file(&c.root.join(&c.exe))? != c.sha256

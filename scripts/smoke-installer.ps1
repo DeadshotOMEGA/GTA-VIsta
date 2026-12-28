@@ -1,4 +1,6 @@
 # Only run on a disposable Windows runner. NSIS registers a URL protocol in HKCU.
+param([ValidateSet('debug', 'release')] [string] $BuildProfile = 'debug')
+
 $ErrorActionPreference = 'Stop'
 if ($env:GITHUB_ACTIONS -ne 'true' -or $env:RUNNER_ENVIRONMENT -ne 'github-hosted') {
     throw 'Run this check only in a GitHub-hosted Windows VM.'
@@ -6,7 +8,7 @@ if ($env:GITHUB_ACTIONS -ne 'true' -or $env:RUNNER_ENVIRONMENT -ne 'github-hoste
 $root = Join-Path $env:RUNNER_TEMP 'VIsta installer test'
 $protocol = 'Registry::HKEY_CURRENT_USER\Software\Classes\gtavista'
 if ((Test-Path -LiteralPath $root) -or (Test-Path -LiteralPath $protocol)) { throw 'Expected a clean runner' }
-$setup = @(Get-ChildItem -Path 'target/debug/bundle/nsis/*-setup.exe')
+$setup = @(Get-ChildItem -Path "target/$BuildProfile/bundle/nsis/*-setup.exe")
 if ($setup.Count -ne 1) { throw 'Expected one local NSIS package' }
 $env:GTAVISTA_LOCALAPPDATA = Join-Path $env:RUNNER_TEMP 'test-profile'
 $env:GTAVISTA_HOME = Join-Path $env:GTAVISTA_LOCALAPPDATA 'GTAVista'

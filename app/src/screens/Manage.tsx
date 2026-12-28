@@ -3,7 +3,7 @@ import { releaseLabel } from '../releases'
 import { pluginChecks } from '../portable'
 import { useApps } from '../hooks/portable'
 import { LaunchReport } from '../components/LaunchReport'
-import { Shortcuts } from '../components/Portable'
+import { ModPrograms, Shortcuts } from '../components/Portable'
 import { usePortWatch, useWatchImage } from '../hooks/portwatch'
 import { displayOverrides, lookup } from '../preview22'
 import { Repairs } from '../components/Recovery'
@@ -249,7 +249,7 @@ export function Manage({ downloads, focusPath, onFramework, installId, query, on
   }
   const scan = useManagedFiles()
   const packages = usePackages()
-  const apps = useApps()
+  const apps = useApps(true)
   const scripts = useScripts(installId)
   const game = installed.isError || installed.data?.repair.roots_missing ? null : installed.data
   const rescan = async () => {
@@ -335,7 +335,7 @@ export function Manage({ downloads, focusPath, onFramework, installId, query, on
     }
   }
   for (const app of apps.data??[]) {
-    if(!app.active&&!app.pending)continue
+    if(!app.project||!app.active&&!app.pending)continue
     const canonical=projectKey(app.project)
     const entry=catalog.data?.mods.find(m=>m.entry.homepage && projectKey(m.entry.homepage)===canonical)
     const existing=display.find(c=>c.project&&projectKey(c.project)===canonical)
@@ -401,6 +401,7 @@ export function Manage({ downloads, focusPath, onFramework, installId, query, on
         </div>
       </header>
       <Repairs />
+      {apps.enabled && <ModPrograms apps={apps.data ?? []} />}
       {apps.isError&&<ErrorBox error={toUiError(apps.error)} action={()=>void apps.refetch()} compact/>}
       {!installId && <div className="banner info">{t('manage.addFirst')}<button type="button" className="btn-secondary small" onClick={onAddGame}>{t('settings.addGame')}</button></div>}
       {installed.data?.repair.roots_missing && <ErrorBox error={{ kind: 'folder_missing', detail: installed.data.mods_dir }} action={onAddGame} actionLabel={t('mymods.chooseAgain')} compact />}

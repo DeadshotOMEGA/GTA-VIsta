@@ -38,6 +38,7 @@ export interface LoaderRoots {
   mods: string
   plugins: string
   scripts: string
+  script_token?: string
   native: string[]
   native_enabled: boolean
   vise: boolean

@@ -14,6 +14,19 @@ const decision=(review,action,extra={})=>({project:review.project,issue:'version
 const book=(...decisions)=>({reviews:{decisions,revision:1}})
 const pkg={key:'demo',id:'a',version:'release',digest:old,payloads:{'mods/remove.dll':old},size:500,url:release.asset.url,status:'staged'}
 
+test('release review verifies nested scripts at the active loader path',()=>{
+ const path='{exe}/custom/scripts/lib/helper.luau'
+ const support={path,sha256:sha,enabled:true,role:'support'}
+ const saved=[{...pkg,payloads:{'mods/remove.dll':sha,'scripts/lib/helper.luau':sha}}]
+ const review=(...files)=>run({saved,inventory:{
+   files,warnings:[],conflicts:[],roots:{script_token:'{exe}/custom/scripts'},
+ }})
+ assert.equal(review(support).files.find(f=>f.path===path).state,'verified')
+ assert.equal(review({...support,sha256:old}).files.find(f=>f.path===path).state,'modified')
+ assert.equal(review({...support,enabled:false}).files.find(f=>f.path===path).state,'missing')
+ assert.equal(review({...support,path:'{exe}/scripts/lib/helper.luau'}).files.find(f=>f.path===path).state,'missing')
+})
+
 test('PR31 exact primary establishes current, even with a generic tag',()=>{
  const r=run()
  assert.equal(r.method,'exact')

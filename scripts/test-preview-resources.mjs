@@ -13,7 +13,7 @@ import { verifyRuntime } from './prepare-diagnostics.mjs'
 const root = fileURLToPath(new URL('../', import.meta.url))
 const dist = join(root, 'dist')
 const { version } = JSON.parse(readFileSync(join(root, 'app/package.json')))
-assert.match(version, /^\d+\.\d+\.\d+-preview\.\d+$/)
+assert.match(version, /^\d+\.\d+\.\d+(?:-preview\.\d+)?$/)
 const stem = 'GTA-VIsta_' + version + '_x64'
 const sevenZip = join(process.env.ProgramFiles, '7-Zip', '7z.exe')
 const resources = Object.keys(JSON.parse(readFileSync(join(root, 'crates/core/data/diagnostic-hashes.json'))))

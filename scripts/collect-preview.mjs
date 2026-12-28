@@ -8,7 +8,10 @@ import { verifyRuntime } from './prepare-diagnostics.mjs'
 
 const root = fileURLToPath(new URL('../', import.meta.url))
 const { version } = JSON.parse(readFileSync(join(root, 'app/package.json'), 'utf8'))
-if (!/^\d+\.\d+\.\d+-preview\.\d+$/.test(version)) throw new Error('Expected a preview version')
+if (!/^\d+\.\d+\.\d+(?:-preview\.\d+)?$/.test(version)) throw new Error('Expected a release or preview version')
+if (process.env.GITHUB_REF_TYPE === 'tag' && process.env.GITHUB_REF_NAME !== 'v' + version) {
+  throw new Error('Git tag must match the app version')
+}
 const rust = readFileSync(join(root, 'Cargo.toml'), 'utf8').split(/\r?\n/)
 if (!rust.includes('version = "' + version + '"')) throw new Error('Rust and frontend versions differ')
 

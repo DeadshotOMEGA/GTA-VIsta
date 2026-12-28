@@ -3,7 +3,7 @@ import { invoke } from '@tauri-apps/api/core'
 import { open } from '@tauri-apps/plugin-dialog'
 import { useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
-import { FolderOpen, Play, RefreshCw } from 'lucide-react'
+import { FolderOpen, Play, Plus, RefreshCw } from 'lucide-react'
 import { toUiError, type PackageInfo } from '../api'
 import { keys, useBoot, useGameScan, useRepositories, repositoriesFor } from '../hooks/data'
 import { appKey, useApps } from '../hooks/portable'
@@ -55,7 +55,7 @@ export function Shortcuts({ app }: { app: AppRecord }) {
     <>
       <div className="pa-entry" data-warning={app.changed || ['incomplete', 'missing'].includes(app.status)}>
         <strong>
-          {w('Application', 'Toepassing')} · {app.version ?? '?'} · {status}
+          {app.project ? `${w('Application', 'Toepassing')} · ${app.version ?? '?'} · ` : ''}{status}
         </strong>
         {app.changed && (
           <small>
@@ -91,6 +91,57 @@ export function Shortcuts({ app }: { app: AppRecord }) {
       </div>
       {!!error && <ErrorBox compact error={toUiError(error)} />}
     </>
+  )
+}
+export function ModPrograms({ apps }: { apps: AppRecord[] }) {
+  const w = useWords()
+  const refresh = useRefreshApps()
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<unknown>()
+  async function change(action: 'add' | 'remove' | 'confirm', app?: AppRecord) {
+    setBusy(true)
+    setError(undefined)
+    try {
+      if (action === 'add') {
+        const path = await open({ multiple: false, filters: [{ name: 'Windows executable', extensions: ['exe'] }] })
+        if (!path) return
+        await invoke('portable_shortcut', { request: { action, path } })
+      } else if (app) {
+        await invoke('portable_shortcut', { request: { action, id: app.id, revision: app.revision, token: app.token } })
+      }
+      await refresh()
+    } catch (e) {
+      setError(e)
+    } finally {
+      setBusy(false)
+    }
+  }
+  return (
+    <section className="portable-box panel mod-programs" aria-labelledby="mod-programs-title">
+      <div className="pa-controls">
+        <h2 id="mod-programs-title">{w('Mod Programs', 'Modprogramma’s')}</h2>
+        <button type="button" className="btn-secondary small" disabled={busy} onClick={() => void change('add')}>
+          <Plus size={15} />{w('Add executable', 'Programma toevoegen')}
+        </button>
+      </div>
+      {apps.filter(app => app.active).map(app => (
+        <div key={app.id} className="mod-program">
+          <h3>{app.active!.exe.split(/[\\/]/).at(-1)}</h3>
+          <small>{app.active!.root}</small>
+          <Shortcuts app={app} />
+          {!app.project && <div className="pa-controls">
+            {app.changed && <button type="button" className="btn-secondary small" disabled={busy}
+              onClick={() => void change('confirm', app)}>
+              {w('Trust updated executable', 'Bijgewerkt programma vertrouwen')}
+            </button>}
+            <button type="button" className="btn-link small" disabled={busy} onClick={() => void change('remove', app)}>
+              {w('Remove shortcut', 'Snelkoppeling verwijderen')}
+            </button>
+          </div>}
+        </div>
+      ))}
+      {!!error && <ErrorBox compact error={toUiError(error)} />}
+    </section>
   )
 }
 export function Portable({ url, pkg, warning,waiting,tracking }: { tracking?:boolean;warning?:string;waiting?:boolean;url?: string | null; pkg?: PackageInfo }) {

@@ -245,6 +245,16 @@ fn renamed_duplicates_ignore_backups_inactive_files_and_support_trees() {
         w.put(path, "plugin")
     }
     assert!(w.scan().inventory.conflicts.is_empty());
+    let r = w.scan();
+    let library = r
+        .inventory
+        .files
+        .iter()
+        .find(|f| f.path == "{exe}/scripts/lib/main.luau")
+        .unwrap();
+    assert_eq!(library.role, "support");
+    assert!(library.sha256.is_some() && library.enabled);
+    assert!(!library.eligible && !library.linkable && !library.toggle);
     w.put("plugins/renamed.asi", "plugin");
     let r = w.scan();
     assert_eq!(r.inventory.conflicts.len(), 1);

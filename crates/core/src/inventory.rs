@@ -70,6 +70,7 @@ pub struct LoaderRoots {
     pub mods: PathBuf,
     pub plugins: PathBuf,
     pub scripts: PathBuf,
+    pub script_token: String,
     pub native: Vec<PathBuf>,
     pub native_enabled: bool,
     pub vise: bool,
@@ -420,6 +421,7 @@ enum Area {
     Native,
     Plugins,
     Scripts,
+    ScriptSupport,
     Shvi,
     Bridge,
     Support,
@@ -461,7 +463,11 @@ impl Scanner<'_> {
             if area == Area::Exe && !PROXY_NAMES.contains(&base) && base != "scripthookvi.dll" {
                 continue;
             }
-            if check_relative(&actual).is_err() || excluded(&lower) {
+            let script_tree = matches!(area, Area::Scripts | Area::ScriptSupport);
+            if check_relative(&actual).is_err()
+                || (excluded(&lower)
+                    && !(script_tree && matches!(lower.as_str(), "lib" | "libraries")))
+            {
                 continue;
             }
             let Ok(meta) = entry.path().symlink_metadata() else {
@@ -472,8 +478,18 @@ impl Scanner<'_> {
                 self.out.gap(&format!("{token}/{actual}"));
                 continue;
             }
-            if meta.is_dir() && area == Area::Native && token == "{mods}" && lower != "shvi" {
-                subdirs.push((entry.path(), format!("{token}/{actual}")));
+            if meta.is_dir() {
+                let child = format!("{token}/{actual}");
+                if script_tree {
+                    if child.matches('/').count() <= 32 {
+                        subdirs.push((entry.path(), child, Area::ScriptSupport));
+                    } else {
+                        self.out.gap(&child);
+                    }
+                } else if area == Area::Native && token == "{mods}" && lower != "shvi" {
+                    subdirs.push((entry.path(), child, Area::Support));
+                }
+                continue;
             }
             let Some((_, ext)) = base.rsplit_once('.') else {
                 continue;
@@ -518,7 +534,7 @@ impl Scanner<'_> {
                     | "vise-luau.asi"
                     | "vise_core.dll"
             );
-            let role = if matches!(area, Area::Parked | Area::Support) {
+            let role = if matches!(area, Area::Parked | Area::Support | Area::ScriptSupport) {
                 "support"
             } else if proxy || sensitive {
                 if matches!(
@@ -615,12 +631,12 @@ impl Scanner<'_> {
                 evidence: vec![format!("{token} · {loader}")],
             });
         }
-        for (dir, token) in subdirs {
+        for (dir, token, area) in subdirs {
             if self.entries == 0 {
                 self.out.gap(&token);
                 break;
             }
-            self.read(&dir, &token, Area::Support)
+            self.read(&dir, &token, area)
         }
     }
 }
@@ -669,6 +685,7 @@ pub(crate) fn observe(s: &Session, t: Target, state: &InstallState) -> Result<In
             mods: roots.mods.clone(),
             plugins: plugins.clone(),
             scripts: scripts.clone(),
+            script_token: script.clone(),
             native: dirs.clone(),
             native_enabled,
             vise,

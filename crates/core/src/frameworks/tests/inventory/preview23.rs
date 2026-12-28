@@ -11,6 +11,61 @@ impl apps::Processes for Probe {
 fn view(w: &World) -> Value {
     serde_json::to_value(apps::list(&w.session, &Probe("stopped")).unwrap()).unwrap()[0].clone()
 }
+
+#[test]
+fn standalone_executable_shortcuts_keep_the_original_and_check_updates() {
+    let w = tracker();
+    let path = w.temp.path().join("Homestead Utility.exe");
+    fs::write(&path, "first").unwrap();
+    let add = || apps::ShortcutChange::Add { path: path.clone() };
+    apps::change_shortcut(&w.session, add()).unwrap();
+    assert!(apps::change_shortcut(&w.session, add()).is_err());
+    assert!(apps::linked_roots(&w.session).unwrap().is_empty());
+
+    let row = view(&w);
+    let id = row["id"].as_str().unwrap();
+    let revision = row["revision"].as_str().unwrap();
+    let runtime = apps::Runtime::default();
+    let command = || runtime.command(&w.session, id, revision, &Probe("stopped"));
+    let launch = command().unwrap();
+    assert_eq!(launch.get_program(), path.as_os_str());
+    assert_eq!(launch.get_current_dir(), path.parent());
+    assert_eq!(launch.get_args().count(), 0);
+    fs::write(&path, "updated").unwrap();
+    assert!(command().is_err());
+    let updated = view(&w);
+    assert_eq!(updated["changed"], true);
+    apps::change_shortcut(
+        &w.session,
+        apps::ShortcutChange::Confirm {
+            id: id.into(),
+            revision: revision.into(),
+            token: updated["token"].as_str().unwrap().into(),
+        },
+    )
+    .unwrap();
+    let confirmed = view(&w);
+    let revision = confirmed["revision"].as_str().unwrap();
+    assert!(
+        runtime
+            .command(&w.session, id, revision, &Probe("stopped"))
+            .is_ok()
+    );
+    apps::change_shortcut(
+        &w.session,
+        apps::ShortcutChange::Remove {
+            id: id.into(),
+            revision: revision.into(),
+        },
+    )
+    .unwrap();
+    assert!(
+        apps::list(&w.session, &Probe("stopped"))
+            .unwrap()
+            .is_empty()
+    );
+    assert_eq!(fs::read(&path).unwrap(), b"updated");
+}
 fn request(w: &World, mut data: Value) -> apps::Request {
     data["project"] = json!(URL);
     data["game"] = json!(w.session.config.active);

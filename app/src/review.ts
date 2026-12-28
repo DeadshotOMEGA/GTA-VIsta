@@ -7,6 +7,7 @@ import {canonicalProject, projectVersion} from './manage.ts'
 import {compareReleases, latestVersion} from './releases.ts'
 import {matchesAsset} from './library.ts'
 import {pluginChecks} from './portable.ts'
+import {pathKey} from './diagnostics.ts'
 
 export type IssueCode='safety'|'incompatible'|'dependency'|'duplicate'|'missing'|'modified'|'unknown'|'ahead'|'mixed'|'compare'|'replacement'|'source'|'plugins'|'different'
 export type Action='confirm'|'version'|'identify'|'modified'|'review'|'reopen'|'revoke'
@@ -88,10 +89,15 @@ export function projectReview(input:Input){
  const inferred=!!pkg&&!portable&&!ambiguous&&required.length>0&&required.every(([p])=>/(^|\/)(mods|plugins|scripts)\//i.test(p)||rows.some(f=>base(f.path)===base(p))||helper(p))&&new Set(required.map(([p])=>base(p))).size===required.length
  if(inferred&&(!check||check.source.startsWith('Package receipt'))){
    for(const [p,h] of required){
-     if(files.some(f=>base(f.path)===base(p))||helper(p)&&!(/wardrobe-studio$/i.test(project)&&base(p)!=='uikit.dll'))continue
-     const hit=rows.find(f=>base(f.path)===base(p))??inventory?.files.find(f=>base(f.path)===base(p))
      const token=p.match(/(?:^|\/)(mods|plugins|scripts)\/(.+)$/i)
-     const dest=token?(token[1].toLowerCase()==='mods'?'{mods}/':'{exe}/'+token[1].toLowerCase()+'/')+token[2]:undefined
+     const nestedScript=token?.[1].toLowerCase()==='scripts'&&token[2].includes('/')
+     const dest=token?(token[1].toLowerCase()==='mods'?'{mods}/':nestedScript&&inventory?.roots?.script_token
+       ?inventory.roots.script_token+'/':'{exe}/'+token[1].toLowerCase()+'/')+token[2]:undefined
+     const matches=(f:{path:string})=>nestedScript
+       ? pathKey(f.path)===pathKey(dest!)
+       : base(f.path)===base(p)
+     if(files.some(matches)||helper(p)&&!(/wardrobe-studio$/i.test(project)&&base(p)!=='uikit.dll'))continue
+     const hit=rows.find(f=>matches(f)&&(!nestedScript||f.enabled))??inventory?.files.find(f=>matches(f)&&(!nestedScript||f.enabled))
      if(hit||dest)files.push({path:hit?.path??dest!,sha256:hit?.sha256??null,state:!hit?ready&&inventory&&!inventory.warnings.length?'missing':'unreadable':!hit.sha256?'unreadable':h===hit.sha256?'verified':'modified'})
    }
  }

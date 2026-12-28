@@ -2040,6 +2040,7 @@ pub fn run() {
             key_bindings::binding_folder,
             portable::portable_list,
             portable::portable_change,
+            portable::portable_shortcut,
             portable::portable_launch,
             portable::portable_folder,
             preview22::select_release,

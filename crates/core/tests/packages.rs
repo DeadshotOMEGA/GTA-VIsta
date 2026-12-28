@@ -1722,3 +1722,50 @@ fn clear_project_packages_removes_all_verified_versions_and_preserves_local_file
     assert_eq!(fs::read(stage.join("notes.txt")).unwrap(), b"player data");
     assert_eq!(fs::read(installed).unwrap(), b"installed");
 }
+
+#[test]
+fn remove_project_checks_other_games_and_preserves_sources_until_cleanup_succeeds() {
+    let (root, mut s, mut catalog, _) = setup("Test.asi", b"fixture".to_vec());
+    let first = game(&mut s, &root.path().join("first"));
+    let second = root.path().join("second");
+    game(&mut s, &second);
+    s.config.active = Some(first);
+    let source =
+        aviary_core::catalog::source_from_url(&catalog.mods[0].entry.homepage, None).unwrap();
+    let other =
+        aviary_core::catalog::source_from_url("https://github.com/example/other", None).unwrap();
+    s.config.sources = vec![source.clone(), other.clone()];
+    let packages = retention_releases(&s, &mut catalog, root.path());
+    let id = &packages[0].id;
+    let stage = s.package_folder(id, Folder::Staging).unwrap();
+    let installed = second.join("mods/Test.asi");
+    fs::copy(stage.join("Test.asi"), &installed).unwrap();
+    let error = s
+        .remove_uninstalled_project(&catalog, Some(&source.id), Some(id))
+        .unwrap_err();
+    assert!(
+        error.to_string().contains("installation evidence"),
+        "{error}"
+    );
+    assert_eq!(s.packages().len(), 5);
+    assert!(s.config.sources.contains(&source));
+
+    fs::remove_file(installed).unwrap();
+    let notes = stage.join("notes.txt");
+    fs::write(&notes, "keep me").unwrap();
+    let partial = s
+        .remove_uninstalled_project(&catalog, Some(&source.id), Some(id))
+        .unwrap();
+    assert_eq!(partial.warnings.len(), 1);
+    assert!(s.config.sources.contains(&source));
+    assert_eq!(fs::read_to_string(&notes).unwrap(), "keep me");
+
+    fs::remove_file(notes).unwrap();
+    let removed = s
+        .remove_uninstalled_project(&catalog, Some(&source.id), Some(id))
+        .unwrap();
+    assert!(removed.warnings.is_empty());
+    assert!(s.packages().is_empty());
+    assert!(!stage.exists());
+    assert_eq!(s.config.sources, vec![other]);
+}

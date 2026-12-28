@@ -1689,6 +1689,37 @@ async fn packages(app: AppState<'_>) -> Res<Vec<PackageInfo>> {
 }
 
 #[tauri::command]
+async fn remove_uninstalled_project(
+    app: AppState<'_>,
+    source_id: Option<String>,
+    package_id: Option<String>,
+) -> Res<aviary_core::packages::RetentionReport> {
+    let app = app.inner().clone();
+    blocking(move || {
+        let catalog = catalog_for(&app);
+        let mut session = lock(&app.session);
+        let tracker = lock(&app.tracker);
+        for game in &session.config.installs {
+            if tracker.state(&game.id)?.phase != "idle" {
+                return Err(
+                    "Finish or discard installation tracking before removing a project."
+                        .to_string()
+                        .into(),
+                );
+            }
+        }
+        let report = session.remove_uninstalled_project(
+            &catalog,
+            source_id.as_deref(),
+            package_id.as_deref(),
+        )?;
+        *lock(&app.catalog) = None;
+        Ok(report)
+    })
+    .await
+}
+
+#[tauri::command]
 async fn clear_project_packages(
     app: AppState<'_>,
     id: String,
@@ -2040,6 +2071,7 @@ pub fn run() {
             key_bindings::binding_folder,
             portable::portable_list,
             portable::portable_change,
+            portable::portable_shortcut,
             portable::portable_launch,
             portable::portable_folder,
             preview22::select_release,
@@ -2110,6 +2142,7 @@ pub fn run() {
             dismiss_large_stage,
             open_package,
             clear_project_packages,
+            remove_uninstalled_project,
             clean_up,
             diagnostics,
         ])

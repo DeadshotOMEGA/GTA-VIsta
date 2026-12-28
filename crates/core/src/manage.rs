@@ -752,8 +752,15 @@ impl Session {
     pub fn package_versions(&self, install_id: &str) -> Result<BTreeMap<String, String>> {
         let builds = self.builds_offline();
         let t = self.match_target(&builds, install_id)?;
+        self.package_versions_for_target(t)
+    }
+
+    pub(crate) fn package_versions_for_target(
+        &self,
+        t: Target<'_>,
+    ) -> Result<BTreeMap<String, String>> {
         let file = matches_path(&self.dirs, t.install)?;
-        Ok(read_matches(&file, install_id)?.package_versions)
+        Ok(read_matches(&file, &t.install.id)?.package_versions)
     }
 
     /// A player-confirmed version belongs to the project across downloads, never

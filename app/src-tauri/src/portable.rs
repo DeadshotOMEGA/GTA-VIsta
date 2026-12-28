@@ -29,6 +29,15 @@ pub async fn portable_change(
     .await
 }
 #[tauri::command]
+pub async fn portable_shortcut(app: AppState<'_>, request: apps::ShortcutChange) -> Res<()> {
+    let app = app.inner().clone();
+    blocking(move || {
+        let s = lock(&app.session);
+        Ok(apps::change_shortcut(&s, request)?)
+    })
+    .await
+}
+#[tauri::command]
 pub async fn portable_launch(app: AppState<'_>, id: String, revision: String) -> Res<()> {
     let app = app.inner().clone();
     blocking(move || {

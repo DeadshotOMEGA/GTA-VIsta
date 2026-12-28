@@ -261,7 +261,7 @@ export function useDownloads(installed: Installed | null | undefined) {
       const link = file.project_link ?? file.link
       if (link) projectMod(link.url)
     }
-    for (const app of apps.data ?? []) if(app.active) projectMod(app.project)
+    for (const app of apps.data ?? []) if(app.active && app.project) projectMod(app.project)
   }
   return { forMod, projectMod, localProjects, notice, close, rescan, inventory }
 }

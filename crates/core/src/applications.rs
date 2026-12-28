@@ -104,6 +104,7 @@ impl App {
             .iter()
             .chain(self.previous.iter())
             .chain(self.pending.iter().map(|p| &p.copy))
+            .filter(|_| !self.project.is_empty())
     }
 }
 #[derive(Serialize, Deserialize)]
@@ -239,6 +240,9 @@ pub(crate) fn binding_owners(
     let store = load(s)?;
     let mut result = Vec::new();
     for app in store.apps.values() {
+        if app.project.is_empty() {
+            continue;
+        }
         if check.is_none()
             && !s
                 .config
@@ -339,8 +343,12 @@ pub fn list(s: &Session, probe: &dyn Processes) -> Result<Vec<View>> {
                     return v;
                 }
                 v.status = "incomplete";
-                if validate_copy(s, c).is_ok()
-                    && let Ok(obs) = observe::read(c)
+                if validate_launch_copy(s, a, c).is_ok()
+                    && let Ok(obs) = if a.project.is_empty() {
+                        observe::shortcut(c)
+                    } else {
+                        observe::read(c)
+                    }
                 {
                     v.token = obs.stamp.clone();
                     v.changed = c.sha256 != obs.exe;
@@ -367,6 +375,134 @@ pub fn list(s: &Session, probe: &dyn Processes) -> Result<Vec<View>> {
             v
         })
         .collect())
+}
+
+#[derive(Deserialize)]
+#[serde(tag = "action", rename_all = "snake_case")]
+pub enum ShortcutChange {
+    Add {
+        path: PathBuf,
+    },
+    Remove {
+        id: String,
+        revision: String,
+    },
+    Confirm {
+        id: String,
+        revision: String,
+        token: String,
+    },
+}
+
+fn validate_shortcut(path: &Path) -> Result<()> {
+    if !path.is_absolute()
+        || !path
+            .extension()
+            .is_some_and(|ext| ext.eq_ignore_ascii_case("exe"))
+        || !plain(path, false)
+    {
+        return Err(invalid("Select an accessible .exe file."));
+    }
+    Ok(())
+}
+
+fn validate_launch_copy(s: &Session, app: &App, copy: &CopyInfo) -> Result<()> {
+    if app.project.is_empty() {
+        if copy.working.is_empty()
+            && !copy.exe.is_empty()
+            && !copy.exe.contains('/')
+            && check_relative(&copy.exe).is_ok()
+        {
+            return validate_shortcut(&copy.root.join(&copy.exe));
+        }
+        return Err(invalid("Invalid application shortcut."));
+    }
+    validate_copy(s, copy)
+}
+
+pub fn change_shortcut(s: &Session, request: ShortcutChange) -> Result<()> {
+    let mut store = load(s)?;
+    match request {
+        ShortcutChange::Add { path } => {
+            validate_shortcut(&path)?;
+            let (Some(root), Some(exe)) =
+                (path.parent(), path.file_name().and_then(|n| n.to_str()))
+            else {
+                return Err(invalid("Invalid application path."));
+            };
+            let key = path_key(&path)?;
+            for copy in store.apps.values().filter_map(|a| a.active.as_ref()) {
+                if path_key(&copy.root.join(&copy.exe)).is_ok_and(|other| other == key) {
+                    return Err(invalid(
+                        "This executable is already listed in Mod Programs.",
+                    ));
+                }
+            }
+            let mut copy = CopyInfo {
+                root: root.to_owned(),
+                exe: exe.to_owned(),
+                working: String::new(),
+                sha256: String::new(),
+                receipt: None,
+                release: None,
+                observed: None,
+                manual: None,
+                evidence: String::new(),
+                confirmed_at: chrono::Utc::now().to_rfc3339(),
+            };
+            let app = App {
+                method: Method::Exe,
+                ..Default::default()
+            };
+            validate_launch_copy(s, &app, &copy)?;
+            let obs = observe::shortcut(&copy)?;
+            copy.sha256 = obs.exe;
+            copy.evidence = obs.stamp;
+            let id = format!("shortcut-{}", digest(&key));
+            store.apps.insert(
+                id,
+                App {
+                    active: Some(copy),
+                    ..app
+                },
+            );
+        }
+        ShortcutChange::Remove { id, revision } => {
+            shortcut_entry(&mut store, &id, &revision)?;
+            store.apps.remove(&id);
+        }
+        ShortcutChange::Confirm {
+            id,
+            revision,
+            token,
+        } => {
+            let app = shortcut_entry(&mut store, &id, &revision)?;
+            let copy = app
+                .active
+                .as_ref()
+                .ok_or_else(|| invalid("Select an executable first."))?;
+            validate_launch_copy(s, app, copy)?;
+            let obs = observe::shortcut(copy)?;
+            if obs.stamp != token {
+                return Err(invalid(
+                    "Executable changed again. Rescan before confirming.",
+                ));
+            }
+            let copy = app.active.as_mut().unwrap();
+            copy.sha256 = obs.exe;
+            copy.evidence = obs.stamp;
+            copy.confirmed_at = chrono::Utc::now().to_rfc3339();
+        }
+    }
+    save(s, &store)
+}
+
+fn shortcut_entry<'a>(store: &'a mut Store, id: &str, revision: &str) -> Result<&'a mut App> {
+    store
+        .apps
+        .get_mut(id)
+        .filter(|app| app.project.is_empty() && digest(app) == revision)
+        .ok_or_else(|| invalid("Application shortcut changed. Rescan and try again."))
 }
 
 #[derive(Deserialize, Debug, Clone, Copy, PartialEq)]

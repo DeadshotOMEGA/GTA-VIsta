@@ -140,6 +140,10 @@ impl Scope {
         if t.install.id != id || Install::id_for(&t.install.exe) != id {
             return Err(invalid("The active game changed. Rescan and try again."));
         }
+        Self::for_target(s, t)
+    }
+
+    fn for_target(s: &Session, t: crate::engine::Target<'_>) -> Result<Self> {
         crate::ownership::check_target(t)?;
         let game = crate::locations::game_dir(s, t.install);
         Ok(Self {
@@ -526,6 +530,24 @@ pub(crate) fn report_with_inventory(
     rows: &[crate::manage::ManagedItem],
 ) -> Result<InstallationReport> {
     let scope = Scope::active(s, id)?;
+    report_in_scope(s, id, rows, scope)
+}
+
+pub(crate) fn report_for_target(
+    s: &Session,
+    target: crate::engine::Target<'_>,
+    rows: &[crate::manage::ManagedItem],
+) -> Result<InstallationReport> {
+    let scope = Scope::for_target(s, target)?;
+    report_in_scope(s, &target.install.id, rows, scope)
+}
+
+fn report_in_scope(
+    s: &Session,
+    id: &str,
+    rows: &[crate::manage::ManagedItem],
+    scope: Scope,
+) -> Result<InstallationReport> {
     let links = s.config.repositories();
     let mut report = InstallationReport {
         findings: evidence::discover(s, &scope),

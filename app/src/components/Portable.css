@@ -17,6 +17,20 @@
 .portable-box h3 {
   font-size: 16px;
 }
+.mod-programs {
+  padding: 16px;
+  margin-block: 12px;
+}
+.mod-programs h2 {
+  margin: 0 auto 0 0;
+  font-size: 18px;
+}
+.mod-program {
+  display: grid;
+  gap: 6px;
+  padding-block-start: 12px;
+  border-top: 1px solid var(--border-strong);
+}
 .portable-box small,
 .pa-entry small {
   color: var(--text-2);

@@ -362,6 +362,188 @@ fn unchanged(path: &Path, size: u64, modified: std::time::SystemTime) -> bool {
 }
 
 impl Session {
+    pub fn remove_uninstalled_project(
+        &mut self,
+        catalog: &Catalog,
+        source_id: Option<&str>,
+        package_id: Option<&str>,
+    ) -> Result<RetentionReport> {
+        let links = self.config.repositories();
+        let project_of = |url: &str| canonical(&links, url);
+        let source_project = source_id
+            .map(|id| {
+                self.config
+                    .sources
+                    .iter()
+                    .find(|s| s.id == id)
+                    .and_then(|s| s.repository())
+                    .and_then(|repo| project_of(&repo.web()))
+                    .ok_or_else(|| {
+                        Error::Invalid("This source is no longer available for removal.".into())
+                    })
+            })
+            .transpose()?;
+        let dir = records_dir(&self.dirs);
+        if found(&dir) && (!safe_ancestors(&dir) || !plain(&dir, true)) {
+            return Err(Error::Invalid(
+                "Could not verify the package receipts folder.".into(),
+            ));
+        }
+        let records = receipts(&self.dirs);
+        let selected = package_id
+            .map(|id| {
+                records.iter().find(|r| r.info.id == id).ok_or_else(|| {
+                    Error::Invalid("The selected package is no longer available.".into())
+                })
+            })
+            .transpose()?;
+        let package_project = selected
+            .and_then(|r| r.info.project.as_deref())
+            .and_then(project_of);
+        if source_project.is_some() && selected.is_some() && source_project != package_project {
+            return Err(Error::Invalid(
+                "The selected source and package no longer match.".into(),
+            ));
+        }
+        let project = source_project.or(package_project);
+        if project.is_none() && selected.is_none() {
+            return Err(Error::Invalid(
+                "Select a source or saved package to remove.".into(),
+            ));
+        }
+        let matches_project = |url: &str| {
+            project
+                .as_ref()
+                .is_some_and(|id| project_of(url).as_ref() == Some(id))
+        };
+        let matches_receipt = |r: &Receipt| match &project {
+            Some(_) => r.info.project.as_deref().is_some_and(matches_project),
+            None => selected.is_some_and(|s| {
+                r.info.key == s.info.key && r.info.project.as_deref().and_then(project_of).is_none()
+            }),
+        };
+        let source_keys: BTreeSet<_> = self
+            .config
+            .sources
+            .iter()
+            .filter_map(|s| {
+                let repo = s.repository()?;
+                matches_project(&repo.web()).then_some(s.id.as_str())
+            })
+            .collect();
+        let keys: BTreeSet<_> = records
+            .iter()
+            .filter(|r| matches_receipt(r))
+            .map(|r| r.info.key.as_str())
+            .chain(
+                catalog
+                    .mods
+                    .iter()
+                    .filter(|m| matches_project(&m.entry.homepage))
+                    .map(|m| m.key.as_str()),
+            )
+            .collect();
+        let matches_key = |key: &str| {
+            keys.contains(key)
+                || key
+                    .split_once('/')
+                    .is_some_and(|(source, _)| source_keys.contains(source))
+        };
+        let installed = || {
+            Error::Conflict("The project has installation evidence. Remove its installation before deleting this card.".into())
+        };
+        if crate::applications::retention_references(self)?
+            .iter()
+            .any(|r| matches_project(&r.project))
+        {
+            return Err(installed());
+        }
+        let builds = self.builds_offline();
+        for game in &self.config.installs {
+            let target = self.target(&builds, Some(&game.id))?;
+            let state = self.engine.state(target)?;
+            if state.mods.keys().any(|k| matches_key(k))
+                || self
+                    .package_versions_for_target(target)?
+                    .keys()
+                    .any(|k| matches_key(k))
+            {
+                return Err(installed());
+            }
+            let observed = crate::inventory::observe(self, target, &state)?;
+            if let Some(warning) = observed.warnings.iter().find(|w| {
+                !matches!(
+                    w.as_str(),
+                    "launch-options.json" | "reviewed-conflicts" | "Comparison limit"
+                )
+            }) {
+                return Err(Error::Conflict(format!(
+                    "A game scan is incomplete at {warning}. Resolve its scan warnings before removing this project."
+                )));
+            }
+            let rows = self.manage_inventory(target, catalog, &observed)?;
+            if project.is_none() {
+                let mut uses = Uses::default();
+                for file in &rows {
+                    uses.payloads
+                        .entry(file.name.to_lowercase())
+                        .or_default()
+                        .insert(file.sha256.clone());
+                }
+                if records.iter().filter(|r| matches_receipt(r)).any(|r| {
+                    uses.has_installed_payload(&r.payloads)
+                        || uses
+                            .payloads
+                            .get(&r.info.filename.to_lowercase())
+                            .is_some_and(|hashes| {
+                                hashes.contains(&None)
+                                    || hashes.contains(&Some(r.info.digest.clone()))
+                            })
+                }) {
+                    return Err(installed());
+                }
+            }
+            if rows.iter().any(|f| {
+                f.project_link
+                    .as_ref()
+                    .or(f.link.as_ref())
+                    .is_some_and(|l| matches_project(&l.url))
+                    || f.candidates.iter().any(|c| matches_project(&c.url))
+            }) {
+                return Err(installed());
+            }
+            let report = installation::report_for_target(self, target, &rows)?;
+            if !report.warnings.is_empty() {
+                return Err(Error::Conflict(
+                    "Could not verify a game's installation records.".into(),
+                ));
+            }
+            if report.findings.iter().any(|r| {
+                r.confidence == "verified" && r.project.as_deref().is_some_and(matches_project)
+            }) || report.history.iter().any(|r| {
+                matches!(r.current.as_str(), "current" | "partial" | "changed")
+                    && r.project.as_deref().is_some_and(matches_project)
+            }) {
+                return Err(installed());
+            }
+        }
+        let report = self.clear_matching_packages(&records, |r| matches_receipt(r));
+        if report.warnings.is_empty() && project.is_some() {
+            let old = self.config.sources.clone();
+            self.config.sources.retain(|s| {
+                !s.repository()
+                    .is_some_and(|repo| matches_project(&repo.web()))
+            });
+            if self.config.sources.len() != old.len()
+                && let Err(error) = self.save()
+            {
+                self.config.sources = old;
+                return Err(error);
+            }
+        }
+        Ok(report)
+    }
+
     pub fn clear_project_packages(&self, id: &str) -> Result<RetentionReport> {
         let dir = records_dir(&self.dirs);
         if !safe_ancestors(&dir) || !plain(&dir, true) {
@@ -382,18 +564,26 @@ impl Session {
                 .and_then(|url| canonical(&links, url))
         };
         let target = project(selected);
+        Ok(self.clear_matching_packages(&records, |r| match &target {
+            Some(project_id) => project(r).as_ref() == Some(project_id),
+            None => r.info.key == selected.info.key && project(r).is_none(),
+        }))
+    }
+
+    fn clear_matching_packages(
+        &self,
+        records: &[Receipt],
+        matches: impl Fn(&Receipt) -> bool,
+    ) -> RetentionReport {
         let mut claims = BTreeMap::new();
-        for receipt in &records {
+        for receipt in records {
             for path in std::iter::once(&receipt.download).chain(&receipt.stage) {
                 *claims.entry(path_id(path)).or_default() += 1;
             }
         }
         let mut report = RetentionReport::default();
         let pending = self.pending_stage();
-        for receipt in records.iter().filter(|r| match &target {
-            Some(project_id) => project(r).as_ref() == Some(project_id),
-            None => r.info.key == selected.info.key && project(r).is_none(),
-        }) {
+        for receipt in records.iter().filter(|r| matches(r)) {
             let version = &receipt.info.version;
             if pending.contains_key(&receipt.info.id) {
                 report
@@ -421,7 +611,7 @@ impl Session {
                 report.removed_versions.push(version.clone());
             }
         }
-        Ok(report)
+        report
     }
 
     pub(crate) fn retain_installed_releases(&self, record: &Record) -> RetentionReport {

@@ -56,9 +56,15 @@ export function latestVersion(entry: ModEntry): ModVersion | undefined {
 
 export function releaseLabel(tag:string, release?:Pick<ModVersion,'released'|'version'>,lang='en') {
   if(parse(tag)||!release?.released||release.version!==tag) return displayRelease(tag)
-  const date=new Date(release.released)
-  if(!Number.isFinite(+date)) return tag
-  return tag.charAt(0).toUpperCase()+tag.slice(1)+' · '+date.toLocaleDateString(lang,{timeZone:'UTC',month:'short',day:'numeric',year:'numeric'})
+  const date=releaseDate(release,lang)
+  if(!date) return tag
+  return tag.charAt(0).toUpperCase()+tag.slice(1)+' · '+date
+}
+
+export function releaseDate(release: Pick<ModVersion, 'released'> | undefined, lang = 'en') {
+  if (!release?.released) return
+  const date = new Date(release.released)
+  if (Number.isFinite(+date)) return date.toLocaleDateString(lang, { timeZone: 'UTC', month: 'short', day: 'numeric', year: 'numeric' })
 }
 
 interface VersionEvidence {

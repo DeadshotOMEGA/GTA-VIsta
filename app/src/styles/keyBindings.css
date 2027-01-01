@@ -8,18 +8,17 @@
 [data-theme="light"] :is(.kb-page, .kb-detail) [data-tone="reviewed"] { --tone: #7147ad }
 [data-theme="light"] :is(.kb-page, .kb-detail) [data-tone="conflict"] { --tone: #b32f21 }
 .kb-page { container-type: inline-size }
-.kb-head, .kb-section, .kb-summary, .kb-coverage summary, .kb-legend, .kb-filters, .kb-filters label,
+.kb-head, .kb-section, .kb-summary, .kb-legend, .kb-filters, .kb-filters label,
 .kb-peer, .kb-evidence strong, .kb-summary button { display: flex; align-items: center; gap: 8px; flex-wrap: wrap }
 .kb-head { gap: 14px }
 .kb-head > button:first-of-type, .kb-summary button, .kb-filters label { margin-left: auto }
 .kb-warning { color: var(--warning); font-size: 13px; font-weight: 600 }
-.kb-coverage { margin: 5px 0 22px; font-size: 13px; color: var(--text-2) }
-.kb-coverage summary { cursor: pointer; width: fit-content }
-.kb-coverage summary span { color: var(--accent-text) }
-.kb-coverage[open] summary svg { transform: rotate(90deg) }
-.kb-coverage[open] { max-height: 256px; overflow: auto }
-.kb-coverage h3 { margin-top: 10px }
-.kb-coverage code, .kb-evidence code { display: block; user-select: text; margin-top: 5px; overflow-wrap: anywhere }
+.kb-scan-banner { margin-block: 12px; flex-wrap: wrap }
+.kb-scan-banner p { margin: 4px 0 0 }
+.kb-scan-help { display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; color: var(--text-2); font-size: 13px }
+.kb-scan-details ul { display: grid; gap: 12px; padding-inline-start: 20px }
+.kb-scan-details li p { margin: 4px 0 0 }
+.kb-scan-details code, .kb-evidence code { display: block; user-select: text; margin-top: 5px; overflow-wrap: anywhere }
 .kb-board, .kb-list, .kb-free, .kb-empty { background: var(--surface-1); border: 1px solid var(--border); border-radius: var(--radius) }
 .kb-board { padding: 18px 20px; margin-bottom: 22px; background: linear-gradient(115deg, color-mix(in srgb, var(--accent) 4%, var(--surface-1)),var(--surface-1) 68%) }
 .kb-section h2 { margin: 0 }

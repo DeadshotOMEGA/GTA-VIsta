@@ -421,6 +421,31 @@ fn kb10_bounds_and_no_xml_expansion() {
     w.put("invalid.ini", b"\xff\xfe\0\0");
     let r = observe(&w);
     assert!(!r.complete && r.warnings.contains_key("limit") && r.warnings["syntax"] == 3);
+    assert!(r.scan_issues.iter().any(|issue| {
+        issue.reason == "syntax"
+            && issue.scope == "file"
+            && issue.path.as_deref() == Some("invalid.ini")
+            && issue.source.is_some()
+            && issue.count == 1
+    }));
+    assert!(r.scan_issues.iter().any(|issue| {
+        issue.reason == "limit" && issue.scope == "folder" && issue.path.is_some()
+    }));
+    assert_eq!(
+        r.scan_issues.iter().map(|issue| issue.count).sum::<usize>(),
+        r.skipped
+    );
+    let mut inventory = w.scan();
+    inventory.inventory.warnings.push("unavailable".into());
+    let ctx = Context::new(&w.session, &inventory, "gap".into()).unwrap();
+    let r = keys::scan(&ctx, &mut Cache::default());
+    assert!(!r.complete);
+    assert!(r.scan_issues.iter().any(|issue| {
+        issue.reason == "inventory"
+            && issue.scope == "scan"
+            && issue.source.is_none()
+            && issue.path.is_none()
+    }));
     assert!(!r.actions.iter().any(|a| a.key == 1));
 }
 

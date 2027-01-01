@@ -78,13 +78,21 @@ pub(super) fn scan(s: &mut Scan<'_>) {
     let copy = match &s.ctx.lootgoblin {
         Ok(Some(copy)) => copy,
         Ok(None) => return,
-        Err(()) => return s.gap("linkedSettings"),
+        Err(()) => return s.gap("linkedSettings", "folder", Some("{LootGoblin}")),
     };
     let Some(cfg) = read(copy) else {
-        return s.gap("linkedSettings");
+        return s.gap(
+            "linkedSettings",
+            "file",
+            Some("{LootGoblin}/server/config.json"),
+        );
     };
     if !cfg.vodka_dir.is_absolute() {
-        return s.gap("linkedSettings");
+        return s.gap(
+            "linkedSettings",
+            "file",
+            Some("{LootGoblin}/server/config.json"),
+        );
     }
     let recognized_target = crate::ownership::path_key(&cfg.vodka_dir)
         .ok()
@@ -100,7 +108,11 @@ pub(super) fn scan(s: &mut Scan<'_>) {
         return;
     }
     let Some(keys) = codes(&cfg.overlay_config) else {
-        return s.gap("linkedSettings");
+        return s.gap(
+            "linkedSettings",
+            "file",
+            Some("{LootGoblin}/server/config.json"),
+        );
     };
     let native = s.ctx.owners.values().find(|owner| {
         owner.active

@@ -18,6 +18,7 @@ import {
   X,
 } from 'lucide-react'
 import { api, toUiError } from '../api'
+import { ScanIssuesButton } from '../components/BindingScanIssues'
 import { DrawerFrame, type Selection } from '../components/ProjectDrawer'
 import { useAppearances } from '../hooks/appearance'
 import { useCatalog, useRepositories, type useBindings } from '../hooks/data'
@@ -95,52 +96,6 @@ function Badge({ report, item }: { report: BindingReport; item: Assignment }) {
   )
 }
 
-function Coverage({ report: r }: { report: BindingReport }) {
-  const { t, i18n } = useTranslation()
-  const stamp = new Date(r.scanned_at).toLocaleTimeString(i18n.language, {
-    hour: '2-digit',
-    minute: '2-digit',
-    second: '2-digit',
-  })
-  return (
-    <details className="kb-coverage">
-      <summary>
-        <ChevronRight size={15} />
-        {t('bindings.local')} · {stamp} · {t('bindings.checked', { count: r.checked })}
-        <span>{t('bindings.coverage')}</span>
-      </summary>
-      <p>{t('bindings.scope')}</p>
-      <p>{t('bindings.summary', { visited: r.visited, bytes: Math.ceil(r.bytes / 1024), skipped: r.skipped })}</p>
-      {Object.entries(r.warnings)
-        .filter(([k]) => k !== 'storage')
-        .map(([k, n]) => (
-          <div className="kb-warning" key={k}>
-            {t('bindings.' + k)} ({n})
-          </div>
-        ))}
-      {r.uncertain.length > 0 && (
-        <>
-          <h3>{t('bindings.unresolved')}</h3>
-          {r.uncertain.map((p) => (
-            <code key={p}>{p}</code>
-          ))}
-        </>
-      )}
-      {r.unknown.length > 0 && (
-        <>
-          <h3>
-            {t('bindings.unknown')} ({r.unknown.length})
-          </h3>
-          <p>{t('bindings.unknownHelp')}</p>
-          {r.unknown.map((p) => (
-            <code key={p}>{p}</code>
-          ))}
-        </>
-      )}
-    </details>
-  )
-}
-
 // Keep the full, unambiguous name in the accessible label and tooltip.
 const keyCaps: Record<string, string> = {
   Semicolon: ';', Equal: '=', Comma: ',', Minus: '-', Period: '.', Slash: '/', Backquote: '`',
@@ -166,7 +121,7 @@ export function KeyBindings({
   const [selected, select] = useState<number | null>(null)
   const [group, chooseGroup] = useState<KeyboardGroup>('keys')
   const visibleKeys = keyboardGroups[group]
-  const [filter, filterBy] = useState<KeyFilter>('all')
+  const [chosenFilter, filterBy] = useState<KeyFilter>('all')
   const [inactive, include] = useState(false)
   const clear = () => {
     select(null)
@@ -176,6 +131,7 @@ export function KeyBindings({
     onClear()
   }
   const r = scan.data
+  const filter = r && !r.complete && chosenFilter === 'available' ? 'all' : chosenFilter
   const last = useRef<{ stable?: string; key: number } | undefined>(undefined)
   useEffect(() => {
     const old = last.current
@@ -191,7 +147,10 @@ export function KeyBindings({
   const { rows, available } = r
     ? selectBindings(r, filter, selected, query, inactive, project, action, visibleKeys)
     : { rows: [], available: [] }
-  const retry = scan.error || (r && (!r.complete || r.warnings.storage))
+  const scanLabel = scan.error ? 'retry' : r && !r.complete ? 'scanAgain' : 'rescan'
+  const partialTitle = scan.scanIssueCount
+    ? t(scan.repeatedScanIssues ? 'bindings.sameSkipped' : 'bindings.filesSkipped', { count: scan.scanIssueCount })
+    : t('bindings.limited')
   const free = filter === 'available' || (filter === 'all' && selected && !rows.length && available.length > 0)
   return (
     <div className="page kb-page">
@@ -201,7 +160,7 @@ export function KeyBindings({
         {r && <AddBinding key={r.install_id} r={r} selected={selected} />}
         <button className="btn-ghost" type="button" disabled={scan.busy} onClick={scan.rescan}>
           <RefreshCw size={15} />
-          {t(retry ? 'bindings.retry' : 'bindings.rescan')}
+          {t('bindings.' + scanLabel)}
         </button>
       </div>
       {scan.error ? (
@@ -212,6 +171,17 @@ export function KeyBindings({
         <p role="status">{t('bindings.working')}</p>
       ) : (
         <>
+          {r.complete ? (
+            <ScanIssuesButton report={r} scan={scan} />
+          ) : (
+            <div className="banner warn kb-scan-banner" role="status">
+              <div>
+                <strong>{partialTitle}</strong>
+                <p>{t('bindings.partial')}</p>
+              </div>
+              <ScanIssuesButton report={r} scan={scan} />
+            </div>
+          )}
           <PageTools
             key={r.install_id}
             r={r}
@@ -224,13 +194,6 @@ export function KeyBindings({
               filterBy('attention')
             }}
           />
-          <Coverage report={r} />
-          {!r.complete && (
-            <div className="banner warn" role="alert">
-              <strong>{t('bindings.limited')}</strong>
-              {t('bindings.partial')}
-            </div>
-          )}
           {!!r.warnings.storage && (
             <div className="banner warn" role="alert">
               {t('bindings.storage')}
@@ -299,6 +262,7 @@ export function KeyBindings({
                 key={f}
                 type="button"
                 aria-pressed={filter === f}
+                aria-describedby={!r.complete && f === 'available' ? 'kb-available-paused' : undefined}
                 disabled={!r.complete && f === 'available'}
                 onClick={() => filterBy(f)}
               >
@@ -310,6 +274,12 @@ export function KeyBindings({
               {t('bindings.include')}
             </label>
           </div>
+          {!r.complete && (
+            <div className="kb-scan-help">
+              <span id="kb-available-paused">{t('bindings.availablePaused')}</span>
+              <ScanIssuesButton report={r} scan={scan} />
+            </div>
+          )}
           <div className="kb-summary">
             <strong>
               {selected ? keyLabel(selected) + ' · ' : ''}
@@ -444,7 +414,12 @@ export function BindingDrawer({
             {project(item)} · {item.provider === project(item) ? item.loader.toUpperCase() : item.provider}
           </p>
         </div>
-        <BindingTools r={r} a={item} defer={drawer.onClose}>
+        <BindingTools
+          r={r}
+          a={item}
+          defer={drawer.onClose}
+          scanIssueLink={<ScanIssuesButton report={r} scan={scan} />}
+        >
           {groups.map((g) => (
             <section className="kb-review" key={g.id} data-tone={g.reviewed ? 'reviewed' : g.kind}>
               <strong>
@@ -480,8 +455,8 @@ export function BindingDrawer({
           ))}
           {(!r.complete || locked || review.error || !!r.warnings.storage) && (
             <div className="kb-warning" role="alert">
-              {t(!r.complete ? 'bindings.partial' : 'bindings.' + reason)}
-              {!locked && (
+              {t(!r.complete ? 'bindings.reviewPaused' : 'bindings.' + reason)}
+              {!r.complete ? <ScanIssuesButton report={r} scan={scan} /> : !locked && (
                 <button
                   type="button"
                   className="btn-link"

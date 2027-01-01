@@ -138,6 +138,12 @@ The circumstances in which a **Key binding** can trigger its action, such as dur
 **Available key**\
 A function key that a complete check of the selected game finds unused, both alone and with modifiers. An unresolved **Binding discrepancy** can rule out an otherwise available key.
 
+**Partial binding scan**\
+A check of the selected game's key bindings that could not cover all sources VIsta was expected to check. Bindings found during the scan can still be inspected, but the scan cannot establish which keys are **Available keys**.
+
+**Needs verification**\
+A status for a source VIsta checked but could not determine a shortcut from, such as a script that chooses a key at runtime.
+
 **Editable binding**\
 A **Key binding** with a single, recognized setting that VIsta can change directly. Some other bindings can only be changed in the **Project** itself.
 

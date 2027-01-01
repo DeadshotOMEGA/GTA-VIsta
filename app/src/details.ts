@@ -9,9 +9,31 @@ export interface Part {
   label: string
   text: string
 }
+export interface DependencyWarning {
+  component: string
+  version: string
+  text: string
+}
+export function matchingDependencyWarnings(
+  warnings: DependencyWarning[] | undefined,
+  report: FrameworkReport | undefined,
+) {
+  const matching = new Map<string, DependencyWarning>()
+  for (const note of warnings ?? []) {
+    if (report?.components.some(c =>
+      c.id === note.component && !!c.version &&
+      (c.status === 'detected' || c.status === 'loaded' || c.status === 'failed') &&
+      compareReleases(c.version, note.version) === 0)) {
+      matching.set(note.component + '/' + note.version, note)
+    }
+  }
+  return [...matching.values()]
+}
+
 export interface Guide {
   parts: Part[]
   warning?: string | null
+  dependency_warnings?: DependencyWarning[]
   clipped?: boolean
 }
 export type GuidanceSource = { label: string; guide: Guide }

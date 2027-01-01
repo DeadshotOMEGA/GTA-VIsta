@@ -6,7 +6,7 @@ import { useAuthorNotes } from './refresh'
 import { useInstallation } from './useInstallation'
 import { repositoryRoot, installedMatch } from '../manage'
 import { dependenciesFor } from '../dependencies'
-import { unresolved } from '../details'
+import { matchingDependencyWarnings, unresolved } from '../details'
 import { verifiedFinding } from '../installation'
 import { useWords } from './projectText'
 import type { GuidanceSource } from '../details'
@@ -61,10 +61,10 @@ export function usePackageEvidence(
       label: w('Repository README', 'README van repository'),
       guide: data.guide ?? { parts: [{ task: 'install', label: '', text: data.install! }] },
     })
-  const warning = sources
-    .filter((s) => s.guide.warning)
-    .map((s) => s.label + ' · ' + s.guide.warning)
-    .join('\n')
+  const warning = sources.flatMap(({ label, guide }) => [
+    ...(guide.warning ? [label + ' · ' + guide.warning] : []),
+    ...matchingDependencyWarnings(guide.dependency_warnings, report).map(note => label + ' · ' + note.text),
+  ]).join('\n')
   const deps = dependenciesFor(report, rules, links, undefined, project, mod)
   const blocked =
     deps.status === 'missing' && report && pack

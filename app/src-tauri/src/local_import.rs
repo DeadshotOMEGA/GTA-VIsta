@@ -182,3 +182,29 @@ pub async fn local_framework(
     let app = app.inner().clone();
     blocking(move || import(window, &app, Target::Framework { install_id, id }, &version)).await
 }
+
+#[tauri::command]
+pub async fn local_project_zip(
+    window: WebviewWindow,
+    app: AppState<'_>,
+    key: String,
+) -> Res<Option<PackageInfo>> {
+    let app = app.inner().clone();
+    blocking(move || {
+        let Some(path) = window
+            .dialog()
+            .file()
+            .set_parent(&window)
+            .add_filter("ZIP", &["zip"])
+            .blocking_pick_file()
+        else {
+            return Ok(None);
+        };
+        let path = path.into_path().map_err(|e| UiError::from(e.to_string()))?;
+        let catalog = catalog_for(&app);
+        Ok(Some(
+            lock(&app.session).import_project_zip(&catalog, &key, &path)?,
+        ))
+    })
+    .await
+}

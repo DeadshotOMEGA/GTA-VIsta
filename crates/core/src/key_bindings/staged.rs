@@ -73,6 +73,7 @@ fn stage_report(path: PathBuf) -> Report {
         lootgoblin: Ok(None),
         vodka: false,
         root_hash: String::new(),
+        ignore_path: None,
     };
     scan_scope(&scope, &mut Cache::default(), true)
 }

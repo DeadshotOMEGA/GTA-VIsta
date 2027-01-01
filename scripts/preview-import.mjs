@@ -1,8 +1,8 @@
 // Only the desktop command boundary is simulated. Use the actual release
 // selector, transfer controller, receipt cache, and Download / Stage controls.
-export const importPages = ['Import-Drawer', 'Import-Older', 'Import-Cancel-NL', 'Import-Stage', 'Import-Framework', 'Import-Limit']
+export const importPages = ['Import-Drawer', 'Import-Older', 'Import-Cancel-NL', 'Import-Stage', 'Import-Framework', 'Import-Limit', 'Import-Unreleased']
 
-export function importFixture({ page, examples, stages, component, find, all, boot, scanned }) {
+export function importFixture({ page, examples, stages, component, find, all, boot, scanned, sources }) {
   const mod = examples[1]
   const current = mod.entry.versions[0]
   const prior = structuredClone(current)
@@ -16,6 +16,14 @@ export function importFixture({ page, examples, stages, component, find, all, bo
     version: selected.version,
     url: selected.asset.url,
     status: 'downloaded',
+  }
+  if (page === 'Import-Unreleased') {
+    mod.entry.versions.length = 0
+    const homepage = mod.entry.homepage
+    if (!sources.some(s => s.id === mod.source_id)) {
+      sources.push({ id: mod.source_id, name: mod.entry.name, project: homepage, kind: 'github', enabled: true, removable: true, detail: homepage })
+    }
+    Object.assign(pkg, { filename: 'Author preview.zip', version: 'Local ZIP', url: homepage, project: homepage, identity: null })
   }
   stages.splice(0)
   const calls = []
@@ -46,6 +54,12 @@ export function importFixture({ page, examples, stages, component, find, all, bo
         calls.push(cmd)
         return send(null)
       }
+      if (cmd === 'local_project_zip') {
+        check(page === 'Import-Unreleased' && args.key === mod.key, 'Wrong project for unversioned ZIP')
+        calls.push(cmd)
+        stages.push(pkg)
+        return send(pkg)
+      }
       if (cmd === 'local_release') {
         check(args.key === mod.key && args.version === selected.version && args.asset.url === selected.asset.url, 'Wrong release')
         calls.push(cmd)
@@ -68,6 +82,17 @@ export function importFixture({ page, examples, stages, component, find, all, bo
         return
       }
       await click(find('[data-key="' + mod.key + '"] .link-title'))
+      if (page === 'Import-Unreleased') {
+        const button = label => all('.mod-page .project-zip-actions button').find(el => el.textContent.trim() === label)
+        check(find('.mod-page').innerText.includes('Source saved.'), 'Missing source confirmation')
+        check(!find('.mod-page .version-pick'), 'Local project advertised a published release')
+        await click(button('Import ZIP'))
+        check(find('.mod-page .project-zip-actions').innerText.includes('Author preview.zip'), 'Local ZIP is missing from its project')
+        await click(button('Stage'))
+        check(calls.join() === 'local_project_zip,stage_download', 'Project ZIP staging was not offline')
+        check(button('Open installation guide'), 'Staged ZIP cannot open the install guide')
+        return
+      }
       if (page === 'Import-Older') {
         const select = find('.version-pick select')
         select.value = prior.version

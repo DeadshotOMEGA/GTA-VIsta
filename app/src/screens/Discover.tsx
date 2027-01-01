@@ -72,16 +72,16 @@ export function Discover({ query, downloads, onOpen, onAddGame, onAddSource, onC
   const linkedSources=new Set<string>()
   const reviewMode=filter==='review'
   let hidden = 0
-  const heading = filter === 'all' ? t('discover.allMods') : t('release.' + (filter === 'updates' ? 'update' : filter))
+  const heading = filter === 'all' ? t('discover.allMods') : filter === 'portable' ? t('release.portableApplications') : t('release.' + (filter === 'updates' ? 'update' : filter))
   const counts = emptyCounts()
   for (const m of [...catalog.data?.mods ?? [], ...downloads.localProjects.values()]) {
     const localOnly = !m.source_id
+    const download = downloads.forMod(m)
     const fit = modFit(m, buildId)
-    const excluded=unavailable(fit)&&!showAll
+    const excluded=!download.portableApplication&&unavailable(fit)&&!showAll
     if(excluded)hidden++
     if (q && !displayName(m).toLowerCase().includes(q)
       && ![m.entry.name, lookup(metadata, m.entry.homepage)?.author, m.entry.author, tr(m.entry.summary, lang), ...m.entry.category].join(' ').toLowerCase().includes(q)) continue
-    const download = downloads.forMod(m)
     const { stale, pinned } = download
     const state = releaseState(download, fit.fit, pinned, stale)
     const { filters, status, local } = discoverStatus(download, state, download.appUnavailable ? 'unavailable' : inventory)
@@ -94,8 +94,9 @@ export function Discover({ query, downloads, onOpen, onAddGame, onAddSource, onC
         filters.push('review')
       }
     }
-    for (const key of filters) if((!localOnly&&!excluded)||key==='review')counts[key]++
-    if (!filters.includes(filter)||(excluded&&!reviewMode)||(localOnly&&!reviewMode)) continue
+    const inLibrary = !localOnly || !!download.portableApplication
+    for (const key of filters) if((inLibrary&&!excluded)||key==='review')counts[key]++
+    if (!filters.includes(filter)||(excluded&&!reviewMode)||(!inLibrary&&!reviewMode)) continue
     rows.push({ mod: m, fit, author: lookup(metadata, m.entry.homepage)?.author, name: displayName(m), release: { state, status, local, stale, download } })
   }
   const independent=sources.filter(s=>s.enabled&&!linkedSources.has(s.id)&&sourceNeedsReview(catalog.data?.source_status?.find(st=>st.source_id===s.id))&&!catalog.data?.mods.some(m=>m.source_id===s.id)&&s.name.toLowerCase().includes(q))
@@ -114,7 +115,7 @@ export function Discover({ query, downloads, onOpen, onAddGame, onAddSource, onC
     void refresh.retry()
   }
   const refreshing = catalog.isFetching || refresh.busy !== null
-  const empty = !catalog.data?.mods.length && !independent.length && !counts.review && !reviewed.length && !reviewMode
+  const empty = !catalog.data?.mods.length && !independent.length && !counts.review && !counts.portable && !reviewed.length && !reviewMode
   const status = catalog.isPending ? 'loading' : !catalog.data ? 'unavailable' : catalogStatus(catalog.data)
   const noSource = status === 'unavailable'
   const build = buildName(catalog.data, buildId)
@@ -287,7 +288,7 @@ function ModCard({ mod, fit, release, onOpen }: {
   const off = unavailable(fit)
   const { download } = release
   const needsReview = off || fit.fit === 'made_for' || download.requirementBlocked
-  const section = conflicts.length ? 'conflicts' : download.pluginWarning ? 'guide' : needsReview ? 'requirements' : undefined
+  const section = conflicts.length ? 'conflicts' : !download.portableApplication && download.pluginWarning ? 'guide' : needsReview ? 'requirements' : undefined
   const open = () => onOpen(mod.key)
   return (
     <article className={off ? 'card unavailable' : 'card'} data-key={mod.key} data-tone={release.status}>

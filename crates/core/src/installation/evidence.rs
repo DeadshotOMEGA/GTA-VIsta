@@ -537,6 +537,77 @@ mod tests {
     }
 
     #[test]
+    fn vise_review_verifies_disabled_plugins_at_their_known_location() {
+        let (_tmp, scope) = fixture();
+        let rules = framework_rules::bundled().unwrap();
+        let root = &scope.roots.exe;
+        let core = put(root, "vise_core.dll", "core");
+        let bundle = put(
+            root,
+            "vise-bundle.json",
+            json!({"schema":"vise.bundle_manifest.v1","version":"1.2.2"}).to_string(),
+        );
+        let plugin = put(root, "plugins/.disabled/vise-mnk.asi", "bundle plugin");
+        put(
+            root,
+            ".vise-install-manifest.json",
+            json!({
+                "schema":"vise.installer_manifest.v1",
+                "installed_at_utc":"2026-12-20T22:55:11Z",
+                "file_hashes":{
+                    "vise_core.dll":core,"vise-bundle.json":bundle,"plugins/vise-mnk.asi":plugin
+                }
+            })
+            .to_string(),
+        );
+
+        let check = || {
+            let mut report = super::super::InstallationReport {
+                findings: vec![vise(&scope, &rules).unwrap()],
+                ..Default::default()
+            };
+            super::super::review::inspect(&scope, &mut report, &mut Default::default(), &[]);
+            report.checks.pop().unwrap()
+        };
+        let disabled = check();
+        assert!(disabled.verified_version && !disabled.incomplete);
+        let f = disabled
+            .files
+            .iter()
+            .find(|f| f.change == "disabled")
+            .unwrap();
+        assert_eq!(f.path, "{exe}/plugins/.disabled/vise-mnk.asi");
+        assert_eq!(f.from.as_deref(), Some("{exe}/plugins/vise-mnk.asi"));
+        assert_eq!(f.sha256.as_deref(), Some(plugin.as_str()));
+        assert!(disabled.files.iter().all(|f| f.change != "missing"));
+
+        put(root, "plugins/.disabled/vise-mnk.asi", "different bytes");
+        let modified = check();
+        assert!(modified.files.iter().any(|f| {
+            f.path == "{exe}/plugins/.disabled/vise-mnk.asi" && f.change == "modified"
+        }));
+
+        fs::remove_file(root.join("plugins/.disabled/vise-mnk.asi")).unwrap();
+        let missing = check();
+        assert!(
+            missing
+                .files
+                .iter()
+                .any(|f| { f.path == "{exe}/plugins/vise-mnk.asi" && f.change == "missing" })
+        );
+
+        put(root, "plugins/.disabled/vise-mnk.asi", "bundle plugin");
+        put(root, "plugins/vise-mnk.asi", "changed active plugin");
+        let active = check();
+        assert!(
+            active
+                .files
+                .iter()
+                .any(|f| { f.path == "{exe}/plugins/vise-mnk.asi" && f.change == "modified" })
+        );
+    }
+
+    #[test]
     fn homestead_requires_the_real_binary_and_a_bounded_manifest() {
         let (_tmp, scope) = fixture();
         let rules = framework_rules::bundled().unwrap();

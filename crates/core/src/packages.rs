@@ -8,12 +8,13 @@ use serde::{Deserialize, Serialize};
 use tempfile::Builder;
 
 use crate::archive;
-use crate::catalog::Catalog;
+use crate::catalog::{Catalog, CatalogMod};
 use crate::config::{AppConfig, write_json_atomic};
 use crate::crypto::{sha256_bytes, sha256_file};
 use crate::error::{Error, IoContext, Result};
 use crate::forge::Repo;
 use crate::library::download_with_fallback;
+use crate::model::{Asset, ModVersion};
 use crate::net::Progress;
 use crate::ownership::{Protected, overlaps, path_key};
 use crate::paths::{DataDirs, check_relative, redact};
@@ -566,6 +567,41 @@ impl Session {
         self.store_release(catalog, key, version, Some(file), &|_, _| {})
     }
 
+    /// A project ZIP selected by the user has local evidence only.
+    pub fn import_project_zip(
+        &self,
+        catalog: &Catalog,
+        key: &str,
+        file: &Path,
+    ) -> Result<PackageInfo> {
+        let cm = catalog
+            .get(key)
+            .ok_or_else(|| Error::NotFound(key.into()))?;
+        let project = self
+            .config
+            .sources
+            .iter()
+            .find(|s| s.enabled && s.id == cm.source_id)
+            .and_then(|s| s.repository())
+            .filter(|repo| {
+                Repo::source_page(&cm.entry.homepage)
+                    .is_some_and(|p| p.web().eq_ignore_ascii_case(&repo.web()))
+            })
+            .ok_or_else(|| Error::Invalid("Choose an enabled repository source.".into()))?;
+        if cm.entry.latest().is_some() {
+            return Err(Error::Invalid(
+                "Use the ZIP import for the published release.".into(),
+            ));
+        }
+        let asset = Asset {
+            url: project.web(),
+            sha256: String::new(),
+            size: 0,
+        };
+        let receipt = self.save_asset(cm, "Local ZIP", &asset, None, Some(file), &|_, _| {})?;
+        self.finish_transfer(receipt)
+    }
+
     /// Only the native picker can request a move. Save the receipt first, then
     /// recheck both files so a failed transfer never costs the user their ZIP.
     pub fn finish_zip_move(&self, original: &Path, pkg: &PackageInfo) -> Result<()> {
@@ -620,6 +656,10 @@ impl Session {
         progress: Progress,
     ) -> Result<PackageInfo> {
         let receipt = self.save_release(catalog, key, version, local, progress)?;
+        self.finish_transfer(receipt)
+    }
+
+    fn finish_transfer(&self, receipt: Receipt) -> Result<PackageInfo> {
         if self.config.auto_stage_downloads {
             return self.stage_download(&receipt.info.id);
         }
@@ -646,7 +686,20 @@ impl Session {
             .version(version)
             .filter(|v| v.available)
             .ok_or_else(|| Error::NotFound(version.into()))?;
-        let asset = &release.asset;
+        self.save_asset(cm, version, &release.asset, Some(release), local, progress)
+    }
+
+    fn save_asset(
+        &self,
+        cm: &CatalogMod,
+        version: &str,
+        asset: &Asset,
+        release: Option<&ModVersion>,
+        local: Option<&Path>,
+        progress: Progress,
+    ) -> Result<Receipt> {
+        let key = &cm.key;
+        let identity = release.and_then(|r| r.identity.as_ref());
         let url = reqwest::Url::parse(&asset.url)
             .map_err(|_| Error::Invalid("invalid download link".into()))?;
         if url.scheme() != "https"
@@ -656,7 +709,17 @@ impl Session {
         {
             return Err(Error::Invalid("release downloads require HTTPS".into()));
         }
-        let filename = archive::single_name(&asset.url)?;
+        let filename = if release.is_none() {
+            let name = local
+                .and_then(Path::file_name)
+                .and_then(|n| n.to_str())
+                .filter(|n| archive::package_format(n) == Some(archive::PackageFormat::Zip))
+                .ok_or_else(|| Error::Invalid("Choose a ZIP file.".into()))?;
+            check_relative(name).map_err(Error::Invalid)?;
+            name.to_owned()
+        } else {
+            archive::single_name(&asset.url)?
+        };
         let format = archive::package_format(&filename).ok_or_else(|| {
             Error::UnsafeArchive(format!("unsupported package name '{filename}'"))
         })?;
@@ -671,7 +734,7 @@ impl Session {
         let mut matches: Vec<_> = receipts(&self.dirs)
             .into_iter()
             .filter(|r| {
-                r.info.key == key
+                r.info.key == *key
                     && r.info.version == version
                     && r.info.url == asset.url
                     && r.info.filename == filename
@@ -684,7 +747,7 @@ impl Session {
         if local.is_none()
             && let Some(prev) = matches.first()
             && (!asset.sha256.is_empty()
-                || release.identity.as_ref().is_none_or(|a| {
+                || identity.is_none_or(|a| {
                     prev.info
                         .identity
                         .as_ref()
@@ -700,9 +763,9 @@ impl Session {
         }
         let mut info = PackageInfo {
             payloads: BTreeMap::new(),
-            identity: release.identity.clone(),
+            identity: identity.cloned(),
             id: String::new(),
-            key: key.into(),
+            key: key.clone(),
             name: cm.entry.name.clone(),
             version: version.into(),
             project: Repo::source_page(&cm.entry.homepage).map(|p| p.web()),
@@ -718,8 +781,7 @@ impl Session {
             stage_error: None,
             files: vec![],
             installer_url: release
-                .changelog
-                .as_ref()
+                .and_then(|r| r.changelog.as_ref())
                 .and_then(|notes| notes.values().find_map(|n| installer_link(n))),
             fallback_used: None,
             downloaded_at: String::new(),
@@ -833,8 +895,8 @@ impl Session {
                 && sha256_file(&r.download_file()).is_ok_and(|h| h == digest)
         }) {
             let mut identical = matches.swap_remove(index);
-            if identical.info.identity != release.identity {
-                identical.info.identity.clone_from(&release.identity);
+            if identical.info.identity.as_ref() != identity {
+                identical.info.identity = identity.cloned();
                 identical.save(&self.dirs)?;
             }
             return Ok(identical);
@@ -842,7 +904,12 @@ impl Session {
         fs::rename(&part, temp.path().join(&info.filename)).ctx(|| "saving download".into())?;
         info.downloaded_at = chrono::Utc::now().to_rfc3339();
         info.size = size;
-        info.id = sha256_bytes(format!("{key}\0{version}\0{}\0{digest}", asset.url).as_bytes());
+        let mut receipt_key = format!("{key}\0{version}\0{}\0{digest}", asset.url);
+        if release.is_none() {
+            receipt_key.push('\0');
+            receipt_key.push_str(&info.filename);
+        }
+        info.id = sha256_bytes(receipt_key.as_bytes());
         info.digest = digest;
         let previous = matches
             .into_iter()

@@ -71,6 +71,33 @@ pub(super) async fn scan_key_bindings(
 }
 
 #[tauri::command]
+pub(super) async fn ignore_binding_scan_file(
+    app: AppState<'_>,
+    install_id: String,
+    revision: String,
+    file: String,
+    ignore: bool,
+) -> Res<Report> {
+    let app = app.inner().clone();
+    blocking(move || {
+        let mut worker = lock(&app.keys.worker);
+        let s = lock(&app.session);
+        let ctx = app.keys.get(&s, &install_id, &revision)?;
+        let previous = worker.1.as_ref().ok_or_else(stale)?;
+        keys::set_scan_ignore(&s, &ctx, previous, &file, ignore)?;
+        worker.1 = None;
+        *lock(&app.keys.proposal) = None;
+        let mut report = keys::scan(&ctx, &mut worker.0);
+        let idle = lock(&app.tracker).idle().is_ok();
+        keys::enrich(&s, &ctx, &mut report, idle);
+        keys::apply_reviews(&s, &mut report, idle)?;
+        worker.1 = Some(report.clone());
+        Ok(report)
+    })
+    .await
+}
+
+#[tauri::command]
 pub(super) async fn scan_staged_bindings(
     app: AppState<'_>,
     install_id: String,

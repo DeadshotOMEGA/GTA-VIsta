@@ -26,6 +26,7 @@ pub struct ReviewBook {
 pub struct ProjectReview {
     pub project: String,
     pub version: Option<String>,
+    pub verified_version: bool,
     pub source: String,
     pub files: Vec<InstallFile>,
     pub incomplete: bool,
@@ -131,6 +132,13 @@ fn required(f: &InstallFile) -> bool {
             || lower.ends_with(".rpf")
             || lower.ends_with(".pak"))
 }
+// VISE preserves disabled plugins in this exact sibling directory.
+fn disabled_vise_plugin(path: &str) -> Option<String> {
+    let (folder, name) = path.rsplit_once('/')?;
+    (folder.eq_ignore_ascii_case("{exe}/plugins") && name.to_lowercase().ends_with(".asi"))
+        .then(|| format!("{folder}/.disabled/{name}"))
+}
+
 pub(super) fn inspect(
     scope: &Scope,
     report: &mut InstallationReport,
@@ -157,7 +165,9 @@ pub(super) fn inspect(
     {
         let Some(url) = &r.project else { continue };
         let id = key(links, url);
+        let vise_manifest = r.source.starts_with(".vise-install-manifest.json");
         let mut files = Vec::new();
+        let mut paths = BTreeSet::new();
         let mut incomplete = r.warnings.iter().any(|w| w.contains("inaccessible"));
         for f in r.files.iter().filter(|f| required(f)) {
             let Some(expected) = (if matches!(f.change.as_str(), "modified" | "missing")
@@ -169,18 +179,36 @@ pub(super) fn inspect(
             }) else {
                 continue;
             };
-            let got = actual(scope, &f.path, checked);
+            let mut path = f.path.clone();
+            let mut from = None;
+            let mut got = actual(scope, &path, checked);
+            if vise_manifest
+                && got.is_none()
+                && absent(scope, &path)
+                && let Some(target) = disabled_vise_plugin(&path)
+                && !absent(scope, &target)
+            {
+                from = Some(std::mem::replace(&mut path, target));
+                got = actual(scope, &path, checked);
+            }
+            if !paths.insert(path.to_lowercase()) {
+                continue;
+            }
+            let disabled =
+                vise_manifest && path.to_lowercase().starts_with("{exe}/plugins/.disabled/");
             let status = match got.as_ref() {
+                Some(g) if g == expected && disabled => "disabled",
                 Some(g) if g == expected => "verified",
                 Some(_) => "modified",
-                None if absent(scope, &f.path) => "missing",
+                None if absent(scope, &path) => "missing",
                 None => {
                     incomplete = true;
                     "unreadable"
                 }
             };
             files.push(InstallFile {
-                path: f.path.clone(),
+                path,
+                from,
                 sha256: got,
                 previous_sha256: Some(expected.clone()),
                 shared: f.shared || common(&f.path),
@@ -194,6 +222,9 @@ pub(super) fn inspect(
         report.checks.push(ProjectReview {
             project: id,
             version: r.version.clone(),
+            verified_version: r.version.is_some()
+                && r.confidence == "verified"
+                && (r.recorded_at.is_none() || r.current == "current"),
             source: r.source.clone(),
             files,
             incomplete,

@@ -10,8 +10,10 @@ export const portablePages = [
   'Portable-Play',
   'Portable-PlaySafe',
   'Portable-Manage',
+  'Portable-Library',
+  'Portable-SourceType',
 ]
-export function portableFixture({ boot, page, examples, find, all, component, stages, scanned }) {
+export function portableFixture({ boot, page, examples, find, all, component, stages, scanned, sources }) {
   boot.preview_23 = true
   const item = examples[2],
     project = item.entry.homepage
@@ -37,6 +39,15 @@ export function portableFixture({ boot, page, examples, find, all, component, st
     evidence: 'observed',
     token: 'abc',
     bundle: { 'plugin/auto_tracker.asi': 'v2', 'plugin/ScriptHookVI.dll': 's', 'scripts/auto_tracker.luau': 'l' },
+  }
+  const registrations = page === 'Portable-SourceType' ? [] : [app]
+  if (page === 'Portable-Library') {
+    item.entry.versions[0].version = 'v1.7.8'
+    Object.assign(app, { owner: 'application', version: '1.6.1', observed_version: '1.7.3', changed: true })
+  }
+  if (page === 'Portable-SourceType') {
+    stages.length = 0
+    sources.push({ id: item.source_id, name: 'Loot Goblin', kind: 'github', enabled: true, removable: true, detail: project, project })
   }
   const top = '{exe}/plugins/auto_tracker.asi',
     nested = '{mods}/shvi/plugins/auto_tracker.asi'
@@ -86,7 +97,7 @@ export function portableFixture({ boot, page, examples, find, all, component, st
   let played = false
   return {
     invoke(cmd, args) {
-      if (cmd === 'portable_list') return send([app])
+      if (cmd === 'portable_list') return send(registrations)
       if (cmd === 'safe_mode') return send(null)
       if (cmd === 'play') {
         played = args.normal ? 'normal' : 'safe'
@@ -95,6 +106,11 @@ export function portableFixture({ boot, page, examples, find, all, component, st
       if (cmd === 'portable_change') {
         const r = args.request
         check(r.project === project && r.game === 'example', 'Wrong game or project')
+        if (page === 'Portable-SourceType' && r.action === 'preferences') {
+          check(r.method === 'portable' && r.owner === 'application' && !r.revision, 'Invalid source classification')
+          registrations.push({ ...app, method: r.method, owner: r.owner, active: null, status: 'missing' })
+          return send(null)
+        }
         if (r.action === 'inspect')
           return send({
             root,
@@ -146,6 +162,34 @@ export function portableFixture({ boot, page, examples, find, all, component, st
         })
     },
     async run() {
+      if (page === 'Portable-Library' || page === 'Portable-SourceType') {
+        const card = () => all('article.card').find(el => el.dataset.key === item.key)
+        const filter = key => find('[data-filter="' + key + '"]')
+        if (page === 'Portable-SourceType') {
+          await click(find('.sidebar [aria-label*="Settings"]') ?? all('.nav-item').find(e => e.textContent.includes('Settings')))
+          const selected = find('select[aria-label="Project type for Loot Goblin"]')
+          check(selected && !selected.disabled && selected.value === 'auto', 'Source type unavailable before download')
+          selected.value = 'portable'
+          selected.dispatchEvent(new Event('change', { bubbles: true }))
+          await new Promise(resolve => setTimeout(resolve, 220))
+          check(registrations.length === 1, 'Source preference was not saved')
+          await click(find('.sidebar [aria-label="Mod Library"]'))
+        }
+        await click(filter('portable'))
+        check(card(), 'Portable app is missing from its own filter')
+        check(!/Compare versions|Needs Review/.test(card().innerText), 'Portable app is asking for version review')
+        if (page === 'Portable-Library') {
+          check(/Update available/.test(card().innerText) && card().innerText.includes('1.7.3'), 'Newer version or observed app version missing')
+          check(card().innerText.includes('Application details'), 'Missing app-managed update action')
+        } else {
+          check(card().innerText.includes('Portable application'), 'Source-only app is not classified')
+        }
+        await click(filter('installed'))
+        check(!card(), 'Portable app counted as an installed mod')
+        await click(filter('current'))
+        check(!card(), 'Portable app counted as an up-to-date mod')
+        return
+      }
       if (page.startsWith('Portable-Play')) {
         const normal = page === 'Portable-Play'
         await click(find(normal ? '.btn-play' : '.play-alt'))
@@ -158,7 +202,7 @@ export function portableFixture({ boot, page, examples, find, all, component, st
         check(find('.managed-card .launch-summary'), 'Launch summary missing from Installations')
         const versions = find('.managed-card .managed-versions')?.innerText ?? ''
         check(versions.includes('1.6.1') && !versions.includes('Not detected'), 'Missing linked app version')
-        check(!find('.managed-card .version-entry'), 'Package version editor cannot edit an app')
+        check(!find('.managed-card .pa-entry').closest('.managed-card').querySelector('.version-entry'), 'Package version editor cannot edit an app')
         return
       }
       if (['Portable-Double', 'Portable-Clean'].includes(page)) {

@@ -1,6 +1,6 @@
 import { IssueButton } from '../components/ProjectReview'
-import { displayRelease, releaseDate } from '../releases'
-import { pluginChecks } from '../portable'
+import { displayRelease, isUpdate, releaseDate, releaseState } from '../releases'
+import { pluginChecks, portableVersion } from '../portable'
 import { useApps } from '../hooks/portable'
 import { LaunchReport } from '../components/LaunchReport'
 import { ModPrograms, Shortcuts } from '../components/Portable'
@@ -168,7 +168,7 @@ function ModCard({ onOpen, card, appearance, showFilename, focus, onFramework, l
           <dl className="managed-versions">
             {card.component && <div><dt>{card.component.name}</dt><dd>{card.component.version ?? t('manage.unknown')}</dd></div>}
             {card.portable?.active && <div><dt>{nl ? 'Appversie' : 'App version'}</dt>
-              <dd>{card.review?.installed || card.portable.version || t('manage.unknown')}</dd></div>}
+              <dd>{portableVersion(card.portable) || t('manage.unknown')}</dd></div>}
             {(!card.portable || item || members || card.owned) && <div>
               <dt>{card.portable ? (nl ? 'Spelbestanden' : 'Game files') : t(card.component ? 'manage.projectVersion' : 'manage.installed')}</dt>
               <dd>{card.mixed ? t('manage.mixed') : version || t(item || members ? 'manage.unknown' : 'packages.notDetected')}</dd>
@@ -372,14 +372,16 @@ export function Manage({ downloads, focusPath, onFramework, installId, query, on
     const entry=catalog.data?.mods.find(m=>m.entry.homepage && projectKey(m.entry.homepage)===canonical)
     const existing=display.find(c=>c.project&&projectKey(c.project)===canonical)
     const latest=entry&&latestVersion(entry.entry)?.version
-    const update=isNewerRelease(latest??null,app.version??null)
+    const appVersion=portableVersion(app)
+    const download=entry&&downloads.forMod(entry)
+    const update=!!download&&isUpdate(releaseState(download,'untested',download.pinned,download.stale))
     if(existing){
       existing.portable=app
       existing.game=installId??undefined
       if (latest) existing.latest = latest
       if (update) existing.status = 'update'
       else if (existing.status === 'update' || existing.status === 'saved') existing.status = 'linked'
-    }else display.push({key:entry?.key??app.project,project:app.project,title:entry?.entry.name??app.project.split('/').pop()!,subtitle:'',portable:app,game:installId??undefined,enabled:true,version:app.version??null,latest,status:update?'update':'linked'})
+    }else display.push({key:entry?.key??app.project,project:app.project,title:entry?.entry.name??app.project.split('/').pop()!,subtitle:'',portable:app,game:installId??undefined,enabled:true,version:appVersion,latest,status:update?'update':'linked'})
   }
   for (const source of directSources) {
     const project = source.project!
@@ -391,9 +393,11 @@ export function Manage({ downloads, focusPath, onFramework, installId, query, on
   }
   if (byProject) for (const card of display) {
     if (!card.project) continue
-    const review = downloads.forMod(downloads.projectMod(card.project)).review
+    const download = downloads.forMod(downloads.projectMod(card.project))
+    const review = download.review
     if (!review?.ready || review.installed === undefined) continue
     card.review = review
+    if (download.portableApplication) continue
     if (!card.portable && !card.component) {
       card.mixed = review.mixed
       card.version = review.installed

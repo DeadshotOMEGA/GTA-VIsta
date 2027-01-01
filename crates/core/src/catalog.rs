@@ -336,7 +336,9 @@ fn status(dirs: &DataDirs, cat: &mut Catalog, id: &str, name: &str, state: State
             .find(|m| m.source_id == id)
             .and_then(|m| m.entry.latest()),
     );
-    if let Some(e) = &state.error {
+    if let Some(e) = &state.error
+        && state.info.is_none()
+    {
         cat.problems.push(SourceProblem {
             source_id: id.into(),
             source_name: name.into(),
@@ -345,7 +347,7 @@ fn status(dirs: &DataDirs, cat: &mut Catalog, id: &str, name: &str, state: State
             network: e.network_info(),
         });
     }
-    if state.error.is_none() && review.missing > 0 {
+    if review.missing > 0 && (state.error.is_none() || state.info.is_some()) {
         cat.problems.push(SourceProblem {
             source_id: id.into(),
             source_name: name.into(),
@@ -822,15 +824,17 @@ fn repository_entry(
     }
     let data = metadata.data.zip(releases.data).and_then(|(repo, rows)| {
         match make_entry(project, repo, &rows, preferred_build) {
-            Ok(entry) => Some(entry),
-            Err(e) => {
-                if state.error.is_none() {
+            Ok(entry) => {
+                if entry.versions.is_empty() && state.error.is_none() {
                     state.info = Some(if rows.iter().all(|r| r.draft) {
                         "no_releases"
                     } else {
                         "unsupported_download"
                     });
                 }
+                Some(entry)
+            }
+            Err(e) => {
                 state.error.get_or_insert(e);
                 None
             }
@@ -870,6 +874,9 @@ pub(crate) fn cached_runner(
         created_at: None,
     };
     let entry = make_entry(project, repo, &[release], Some(build))?;
+    if entry.versions.is_empty() {
+        return Err(Error::NotFound(version.into()));
+    }
     Ok(CatalogMod {
         key: key_for(&source.id, &entry.id),
         source_id: source.id,
@@ -959,12 +966,6 @@ fn make_entry(
             provides: vec![],
             available: true,
         });
-    }
-    if versions.is_empty() {
-        return Err(Error::NotFound(format!(
-            "{} has no supported Windows mod package or installer",
-            project.label()
-        )));
     }
     let mut summary = Text::new();
     summary.insert(

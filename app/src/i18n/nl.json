@@ -61,6 +61,10 @@
     "separateGame": "Gebruik aparte mappen voor het spel en de mods als je ook aVIary gebruikt."
   },
   "release": {
+    "portable": "Draagbare toepassing",
+    "portableApplications": "Draagbare toepassingen",
+    "appVersion": "Appversie",
+    "applicationDetails": "Toepassingsdetails",
     "review": "Te beoordelen",
     "mixed": "Verschillende versies",
     "replacement": "Vervanging beschikbaar",
@@ -126,6 +130,7 @@
     "emptyStatus": "Geen mods gevonden met deze filters.",
     "inventoryFailed": "VIsta kon niet alle lokale bestanden controleren. Sommige statussen en aantallen kunnen onvolledig zijn.",
     "filters": {
+      "portable": "Projecten ingesteld als draagbare toepassingen",
       "review": "Projecten en bronnen die aandacht vereisen",
       "all": "Alle overeenkomende mods weergeven",
       "source": "Bron gekoppeld zonder bekende download, klaargezette bestanden of installatie",
@@ -206,6 +211,10 @@
     "addFirst": "Voeg een spel toe om geïnstalleerde mods en lokale bestanden te beheren."
   },
   "settings": {
+    "projectTypeFor": "Projecttype voor {{name}}",
+    "projectTypeAuto": "Automatisch detecteren",
+    "projectTypePortable": "Draagbare toepassing",
+    "projectTypePortablePlugins": "Draagbare toepassing met spelplug-ins",
     "title": "Instellingen",
     "games": "Je spellen",
     "addGame": "Spel toevoegen",
@@ -583,6 +592,9 @@
     "saved": "Downloads"
   },
   "download": {
+    "noPublishedDownload": "Geen gepubliceerde download",
+    "localZip": "Lokale ZIP",
+    "projectZipHelp": "Bron opgeslagen. Er is nog geen ondersteunde download. Je kunt een ZIP importeren die je al hebt.",
     "local": "Lokale download kiezen",
     "tooLarge": "Dit bestand is groter dan de limiet van {{limit}} MiB voor downloaden en importeren. Kies een kleinere versie.",
     "localHelp": "Kies de originele {{filename}} van de maker om het bestand op te slaan in VIsta Downloads.",

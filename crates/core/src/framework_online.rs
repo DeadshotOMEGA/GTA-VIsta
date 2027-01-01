@@ -17,6 +17,7 @@ use crate::{
     session::Session,
 };
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
 use std::path::Path;
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
@@ -336,30 +337,47 @@ fn hints(text: &str) -> Vec<String> {
     hints.into_iter().collect()
 }
 
-/// Reuse the same bounded, display-only guidance parser as Project Details.
+/// Keep withdrawal warnings separate from version-specific dependency advice.
+#[derive(Default, Serialize)]
+pub struct CatalogWarnings {
+    pub safety_warnings: BTreeMap<String, String>,
+    pub dependency_warnings: BTreeMap<String, Vec<guidance::DependencyWarning>>,
+}
+
 pub fn catalog_warnings(
     http: &dyn Http,
     dirs: &DataDirs,
     cat: &catalog::Catalog,
-) -> std::collections::BTreeMap<String, String> {
-    cat.mods
-        .iter()
-        .filter_map(|m| {
-            let release = m
-                .entry
-                .latest()
-                .and_then(|v| v.changelog.as_ref())
-                .and_then(|c| c.values().find_map(|s| guidance::parse(s).warning));
-            let warning = release.or_else(|| {
-                requirements(http, dirs, &m.entry.homepage, false)
-                    .ok()
-                    .flatten()?
-                    .guide?
-                    .warning
-            })?;
-            Some((m.key.clone(), warning))
-        })
-        .collect()
+) -> CatalogWarnings {
+    let mut warnings = CatalogWarnings::default();
+    for m in &cat.mods {
+        let release = m.entry.latest().and_then(|v| v.changelog.as_ref());
+        let readme = requirements(http, dirs, &m.entry.homepage, false)
+            .ok()
+            .flatten()
+            .and_then(|r| r.guide);
+        let guides = release
+            .into_iter()
+            .flat_map(|text| text.values())
+            .map(|text| guidance::parse(text))
+            .chain(readme);
+        for guide in guides {
+            if let Some(warning) = guide.warning {
+                warnings
+                    .safety_warnings
+                    .entry(m.key.clone())
+                    .or_insert(warning);
+            }
+            if !guide.dependency_warnings.is_empty() {
+                warnings
+                    .dependency_warnings
+                    .entry(m.key.clone())
+                    .or_default()
+                    .extend(guide.dependency_warnings);
+            }
+        }
+    }
+    warnings
 }
 
 pub fn requirements(
@@ -375,7 +393,10 @@ pub fn requirements(
         "requirements-{}.json",
         sha256_bytes(url.as_bytes())
     ));
-    let prior = cached::<AuthorRequirements>(&file).filter(|r| r.project == url);
+    let mut prior = cached::<AuthorRequirements>(&file).filter(|r| r.project == url);
+    if let Some(guide) = prior.as_mut().and_then(|r| r.guide.as_mut()) {
+        guide.scope_legacy_warning();
+    }
     if !online
         || prior
             .as_ref()

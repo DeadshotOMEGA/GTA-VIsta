@@ -26,7 +26,7 @@
 }
 :root[data-theme='light'] .discover-page { --source-tone: #7043b4; --update-tone: #ae4528; }
 .discover-page [data-tone] { --tone: var(--text-2); }
-.discover-page [data-tone="source"] { --tone: var(--source-tone); }
+.discover-page :is([data-tone="source"], [data-tone="portable"]) { --tone: var(--source-tone); }
 .discover-page [data-tone="all"] { --tone: var(--accent-text); }
 .discover-page [data-tone="downloaded"] { --tone: var(--info); }
 .discover-page [data-tone="staged"] { --tone: var(--staged); }
@@ -34,7 +34,7 @@
 .discover-page :is([data-tone="updates"], [data-tone="update"], [data-tone="updateDownloaded"], [data-tone="updateStaged"]) { --tone: var(--update-tone); }
 .discover-page :is([data-tone="incompatible"], [data-tone="checkBuild"], [data-tone="unavailable"]) { --tone: var(--danger); }
 
-.status-filters { display: grid; grid-template-columns: repeat(8, auto); gap: 6px; margin-bottom: 14px; }
+.status-filters { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 14px; }
 .status-filters svg, .filter-count { flex-shrink: 0; }
 .status-filters button {
   display: inline-flex;
@@ -74,11 +74,6 @@
 .status-filters [aria-pressed="true"] .filter-count { color: var(--bg); background: var(--tone); }
 @container discover (min-width: 1190px) and (max-width: 1310px) {
   .status-filters button { padding-inline: 6px; gap: 4px; }
-}
-@container discover (width < 1190px) {
-  .status-filters { grid-template-columns: repeat(12, minmax(0, 1fr)); }
-  .status-filters button { grid-column: span 3; }
-
 }
 .discover-page .inventory-warning { border-color: color-mix(in srgb, var(--warning) 45%, transparent); }
 .inventory-warning span { flex: 1 1 240px; }

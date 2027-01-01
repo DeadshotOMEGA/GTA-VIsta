@@ -61,6 +61,10 @@
     "separateGame": "Choose a separate game and mods folder if you also use aVIary."
   },
   "release": {
+    "portable": "Portable application",
+    "portableApplications": "Portable applications",
+    "appVersion": "App version",
+    "applicationDetails": "Application details",
     "review": "Needs Review",
     "mixed": "Mixed versions",
     "replacement": "Replacement available",
@@ -126,6 +130,7 @@
     "emptyStatus": "No mods match these filters.",
     "inventoryFailed": "VIsta couldn’t check all local files. Some statuses and counts may be incomplete.",
     "filters": {
+      "portable": "Projects set up as portable applications",
       "review": "Projects and sources needing attention",
       "all": "Show every matching mod",
       "source": "Source linked with no known download, staged files or installation",
@@ -206,6 +211,10 @@
     "addFirst": "Add a game to manage installed mods and local files."
   },
   "settings": {
+    "projectTypeFor": "Project type for {{name}}",
+    "projectTypeAuto": "Automatic detection",
+    "projectTypePortable": "Portable application",
+    "projectTypePortablePlugins": "Portable application with game plugins",
     "title": "Settings",
     "games": "Your games",
     "addGame": "Add Game",
@@ -586,6 +595,9 @@
     "saved": "Downloads"
   },
   "download": {
+    "noPublishedDownload": "No published download",
+    "localZip": "Local ZIP",
+    "projectZipHelp": "Source saved. No supported release download is available yet. You can import a ZIP you already have.",
     "local": "Choose local download",
     "tooLarge": "This file exceeds the {{limit}} MiB limit for downloads and imports. Choose a smaller release.",
     "localHelp": "Choose the author’s original {{filename}} to save it in VIsta Downloads.",

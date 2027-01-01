@@ -196,7 +196,7 @@ function Editor({
   const [ack, setAck] = useState(false)
   const guessed = suggestion(project, pkg)
   const owner = app?.owner ?? (loot(project) ? 'application' : 'manual')
-  const correction=pkg?.inspection?.override_method
+  const correction=app?.method && app.method !== 'auto' ? app.method : pkg?.inspection?.override_method
   const method:Method = !app?.active && correction ? correction==='script'||correction==='msi'?'manual':correction : app?.method ?? 'auto'
   const selected = method === 'auto' ? guessed : method
   const portable = selected === 'portable' || selected === 'portable_plugins'

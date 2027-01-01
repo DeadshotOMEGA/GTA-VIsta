@@ -65,6 +65,13 @@ export function application(list?: AppRecord[], project?: string | null) {
   const key = repositoryRoot(project ?? '')?.toLowerCase()
   return key ? list?.find((a) => a.project.toLowerCase() === key) : undefined
 }
+export function isPortableMethod(method?: string | null) {
+  return method === 'portable' || method === 'portable_plugins'
+}
+export function portableVersion(app: AppRecord) {
+  // An app-managed update can leave the original VIsta receipt behind.
+  return app.observed_version || (app.evidence === 'receipt' && app.owner !== 'assisted' ? null : app.version ?? null)
+}
 export function loot(project: string) {
   return /\/matotoru\/lootgoblintracker\/?$/i.test(project)
 }

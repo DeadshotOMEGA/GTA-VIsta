@@ -71,9 +71,10 @@ export function useSourceRefresh(catalog?: Catalog) {
       not_found:w('Repository unavailable','Repository niet beschikbaar'),
       forbidden:w('Repository unavailable','Repository niet beschikbaar'),
     }
-    const message = problem && (labels[review?.problem??'']??networkMessage(t, problem, i18n.language)
+    const noPackage = review?.problem === 'no_releases' || review?.problem === 'unsupported_download'
+    const message = noPackage ? labels[review.problem!] : problem && (labels[review?.problem??'']??networkMessage(t, problem, i18n.language)
       ?? t('errors.' + sourceError(problem).kind, { defaultValue: t('errors.sources') }))
-    return { review,info, message, blocked, cached, queued, problem }
+    return { review,info, message, blocked, cached, queued, problem, noPackage }
   }
 
   return { busy, retry, error, status,decide }

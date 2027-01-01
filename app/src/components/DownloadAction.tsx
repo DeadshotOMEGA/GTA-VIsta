@@ -76,6 +76,24 @@ export function DownloadAction({ mod, fit, state, onGuide, compact = false }: {
   const { t } = useTranslation()
   const { version, current, openDownload, openStaging } = state
   const { final, reason, downloaded, staged, review } = releaseSteps(state, fit.fit, compact)
+  if (state.importProjectZip) {
+    return <>
+      {!compact && <p className="muted small">{t('download.projectZipHelp')}</p>}
+      <div className="import-zip project-zip-actions">
+        <button type="button" className="btn-secondary" onClick={state.importProjectZip}>
+          <FileArchive size={15} aria-hidden /> {t('download.importZip')}
+        </button>
+        {downloaded && !staged && <button type="button" className="btn-secondary" onClick={state.stage}>{t('library.stage')}</button>}
+        {staged && <button type="button" className="btn-secondary" onClick={onGuide}>{t('library.guide')}</button>}
+        {!compact && current && <span className="muted small">{current.filename}</span>}
+      </div>
+    </>
+  }
+  if (state.portableApplication && state.appOwner === 'application' && state.installed !== undefined) {
+    return <div className="download-folders">
+      <button type="button" className="btn-secondary" onClick={onGuide}>{t('release.applicationDetails')}</button>
+    </div>
+  }
   const step = (id: 'download' | 'stage' | 'install', click: () => void, complete: boolean, disabled?: string) => {
     const label = t('library.' + (id === 'install' ? final : id))
     const info = complete ? 'done' : disabled || (id === 'install' ? 'guide' : id === 'stage' && current?.stage_error ? 'retry' : '')

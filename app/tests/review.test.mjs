@@ -2,6 +2,8 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import {projectReview,packageChange,sourceNeedsReview} from '../src/review.ts'
 import {releaseState,availableVersions,releaseLabel} from '../src/releases.ts'
+import {matchingDependencyWarnings} from '../src/details.ts'
+import {portableVersion} from '../src/portable.ts'
 import {matchesAsset,releaseSteps} from '../src/library.ts'
 const sha='a'.repeat(64),old='b'.repeat(64),url='https://github.com/demo/remove'
 const release={version:'release',released:'2026-12-21',asset:{url:url+'/releases/download/release/remove.dll',size:500,sha256:sha}}
@@ -157,4 +159,98 @@ test('PR31 low confidence locations, outages and reviewed conflicts stay out of 
  const r=run({inventory})
  assert.equal(r.outstanding[0].code,'duplicate')
  assert(!run({rows:[unknown],installed:null,pinned:true,inventory:{...inventory,conflicts:[]}}).outstanding.length)
+})
+
+test('VISE shows verified disabled evidence and explains an older manual version',()=>{
+ const homepage='https://github.com/letilav0/VISE'
+ const version='1.2.2'
+ const latest={version:'1.2.6',asset:{url:homepage+'/bundle.zip',size:99}}
+ const path='{exe}/plugins/.disabled/vise-mnk.asi'
+ const choice={project:homepage.toLowerCase(),issue:'version',action:'version',at:'test',version:'v1.2.0',stamp:'old',files:{}}
+ const checks=[{project:homepage,version,verified_version:true,source:'.vise-install-manifest.json',files:[
+   {path,sha256:sha,previous_sha256:sha,change:'disabled'},
+ ]}]
+ const input={...base,mod:{key:'vise',entry:{homepage,versions:[latest]}},installed:version,rows:[]}
+ const review=(...decisions)=>projectReview({...input,history:{...book(...decisions),checks}})
+ const stale=review(choice)
+ assert.deepEqual(stale.issues.map(i=>i.code),['staleVersion'])
+ assert.deepEqual(stale.staleVersion,{saved:'v1.2.0',detected:version})
+ assert.equal(stale.files[0].state,'disabled')
+ assert.equal(stale.binding[path],sha)
+ assert.deepEqual(review({...choice,action:'revoke'},choice).issues,[])
+ assert.deepEqual(review({...choice,version,stamp:stale.fileKey,files:stale.binding},choice).issues,[])
+})
+
+test('file acknowledgments persist across catalog releases and reopen when affected evidence changes',()=>{
+ const paths=['{mods}/required.dll','{mods}/changed.dll','{mods}/unrelated.dll']
+ const required={path:paths[0],sha256:null,previous_sha256:sha,change:'missing'}
+ const modified={path:paths[1],sha256:old,previous_sha256:sha,change:'modified'}
+ const unrelated={path:paths[2],sha256:old,previous_sha256:old,change:'verified'}
+ const newer={...mod,entry:{...mod.entry,versions:[{...release,version:'2.0.0'}]}}
+ const review=(files,decisions=[],project=mod)=>run({
+   mod:project,rows:[],installed:'1.0.0',
+   history:{...book(...decisions),checks:[{project:url,files,source:'Installer manifest'}]},
+ })
+ const first=review([required,modified,unrelated])
+ assert.deepEqual(first.issues.map(i=>[i.code,i.files.map(f=>f.path)]),[
+   ['missing',[paths[0]]],['modified',[paths[1]]],
+ ])
+ const acknowledged=first.issues.map(i=>({
+   project:first.project,issue:i.code,action:'review',stamp:i.stamp,at:'test',files:first.binding,release:first.ref,
+ }))
+ const unchanged=review([required,modified,{...unrelated,sha256:sha}],acknowledged,newer)
+ assert.deepEqual(unchanged.outstanding,[])
+ const changed=review([{...required,previous_sha256:old},{...modified,sha256:'f'.repeat(64)},unrelated],acknowledged,newer)
+ assert.deepEqual(changed.outstanding.map(i=>i.code),['missing','modified'])
+})
+
+test('portable applications use observed versions and report only comparable newer releases',()=>{
+ const observed=portableVersion({owner:'application',evidence:'receipt',version:'1.7.3',observed_version:'1.7.8'})
+ assert.equal(observed,'1.7.8')
+ assert.equal(portableVersion({owner:'application',evidence:'receipt',version:'1.7.3'}),null)
+ assert.equal(portableVersion({owner:'assisted',evidence:'receipt',version:'1.7.3'}),'1.7.3')
+ const d={portableApplication:true,installed:observed,version:'v1.7.8'}
+ assert.equal(releaseState(d,'works',false,false),'portable')
+ assert.equal(releaseState({...d,version:'nightly'},'works',false,false),'portable')
+ assert.equal(releaseState({...d,version:'app-v1.7.9'},'works',false,false),'update')
+ assert.equal(releaseState({...d,version:'v1.7.9'},'works',false,true),'portable')
+ assert.equal(releaseState({...d,installed:null,version:'v1.7.9'},'works',false,false),'portable')
+ const r=run({portableApplication:true,installed:null,rows:[file],
+   app:{active:{},changed:true,owner:'application'},warning:'Author safety notice'})
+ assert.deepEqual(r.issues.map(i=>i.code),['safety'])
+})
+
+test('archive identification excludes shared hashes contradicted by an installed release-specific file',()=>{
+ const distinct='c'.repeat(64), shared='d'.repeat(64)
+ const latest={...release,version:'2.0.0',asset:{url:url+'/new.zip',sha256:sha,size:500}}
+ const earlier={...pkg,version:'1.0.0',url:url+'/old.zip',payloads:{'mods/remove.dll':old,'mods/Shared.asi':shared}}
+ const newer={...pkg,version:latest.version,url:latest.asset.url,digest:sha,payloads:{'mods/remove.dll':distinct,'mods/Shared.asi':shared}}
+ const project={...mod,entry:{...mod.entry,versions:[latest]}}
+ const sharedFile={...file,path:'{mods}/Shared.asi',sha256:shared,installed_version:null}
+ const checks=[{project:url,source:'Tracked installation',version:'0.9.0',files:[
+   {...file,sha256:old,previous_sha256:'e'.repeat(64),change:'modified'},
+   {...sharedFile,previous_sha256:'e'.repeat(64),change:'modified'},
+ ]}]
+ const matched=run({mod:project,installed:'1.0.0',saved:[earlier,newer],rows:[{...file,sha256:old,installed_version:'1.0.0'},sharedFile],history:{checks}})
+ assert.equal(matched.installed,'1.0.0')
+ assert.equal(matched.method,'package')
+ assert(!matched.issues.length)
+ assert.equal(releaseSteps({review:matched,hasGame:true,version:latest.version,installed:matched.installed,current:newer},'works',true).final,'update')
+
+ const ambiguous=run({mod:project,installed:null,saved:[earlier,newer],rows:[sharedFile]})
+ assert.equal(ambiguous.installed,null)
+ assert(!ambiguous.current)
+ const contradicted=run({mod:project,installed:'1.0.0',saved:[newer],rows:[{...file,sha256:old,installed_version:'1.0.0'},sharedFile]})
+ assert.equal(contradicted.installed,'1.0.0')
+ assert(!contradicted.current)
+})
+
+test('dependency advice applies only to a matching installed component version',()=>{
+ const vise={component:'vise',version:'0.9.0',text:'Do not use VISE 0.9.0'}
+ const shvi={component:'shvi',version:'0.4.0',text:'Do not use ScriptHook VI 0.4.0'}
+ const report=(...components)=>({components})
+ assert.deepEqual(matchingDependencyWarnings([vise,shvi],report({id:'vise',version:'1.2.2',status:'detected'})),[])
+ assert.deepEqual(matchingDependencyWarnings([vise,shvi],report({id:'shvi',version:'v0.4.0',status:'loaded'})),[shvi])
+ assert.deepEqual(matchingDependencyWarnings([vise],report({id:'vise',version:'0.9.0',status:'disabled'})),[])
+ assert.deepEqual(matchingDependencyWarnings([vise],undefined),[])
 })

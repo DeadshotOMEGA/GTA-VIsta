@@ -69,7 +69,7 @@ test('installed updates retain their package evidence without inflating filter c
     for (const key of row.filters) counts[key]++
   }
   assert.deepEqual(Object.keys(counts), statusFilters)
-  assert.deepEqual(counts, { all: 5, source: 1, downloaded: 1, staged: 1, installed: 2, current: 1, updates: 1, review: 0 })
+  assert.deepEqual(counts, { all: 5, source: 1, downloaded: 1, staged: 1, portable: 0, installed: 2, current: 1, updates: 1, review: 0 })
 })
 
 test('an older download or a different asset at the same tag cannot impersonate the latest update', () => {
@@ -91,4 +91,15 @@ test('only a confirmed version comparison can put an installation under Current 
   }
   assert.deepEqual(card({ installed: '1.6.2' }).filters, ['all', 'installed', 'current'])
   assert.deepEqual(card({ installed: '1.6.1' }).filters, ['all', 'installed', 'updates'])
+})
+
+test('portable applications have a dedicated filter at every stage', () => {
+  for (const installed of [undefined, null, '1.0.0']) {
+    const app = { installed, saved: [], portableApplication: true }
+    assert.deepEqual(discoverStatus(app, 'portable', 'ready').filters, ['all', 'portable'])
+    assert.equal(discoverStatus(app, 'portable', 'ready').status, 'portable')
+  }
+  assert.deepEqual(discoverStatus(
+    { installed: '1.0.0', saved: [], portableApplication: true }, 'update', 'ready',
+  ).filters, ['all', 'portable', 'updates'])
 })

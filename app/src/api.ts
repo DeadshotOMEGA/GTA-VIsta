@@ -94,6 +94,7 @@ export interface CatalogMod {
 
 export interface Catalog {
   safety_warnings?:Record<string,string>
+  dependency_warnings?: Record<string, import('./details').DependencyWarning[]>
   builds: BuildDef[]
   mods: CatalogMod[]
   source_status: SourceStatus[]
@@ -447,6 +448,8 @@ export const api = {
     invoke<import('./stagedBindings').StagedBindingReport>('scan_staged_bindings', {
       installId, revision, packageId,
     }),
+  ignoreBindingScanFile: (installId: string, revision: string, file: string, ignore: boolean) =>
+    invoke<BindingReport>('ignore_binding_scan_file', { installId, revision, file, ignore }),
   reviewBinding: (installId: string, revision: string, groupId: string, decision: 'keep' | 'reopen') =>
     invoke<BindingReport>('review_key_binding', { installId, revision, groupId, decision }),
   frameworkLogs: (installId: string) => invoke<LogLine[]>('framework_logs', { installId }),
@@ -470,6 +473,7 @@ export const api = {
     invoke<PackageInfo | null>('local_framework', { installId, id, version }),
   packages: () => invoke<PackageInfo[]>('packages'),
   downloadMod: (key: string, version: string, asset: ModVersion['asset'], identity?:ReleaseIdentity) => observed<PackageInfo>('download_mod', { key, version, asset,identity }),
+  localProjectZip: (key: string) => invoke<PackageInfo | null>('local_project_zip', { key }),
   localRelease: (key: string, version: string, asset: ModVersion['asset'], identity?:ReleaseIdentity) => invoke<PackageInfo | null>('local_release', { key, version, asset,identity }),
   stageDownload: (id: string) => invoke<PackageInfo>('stage_download', { id }),
   confirmLargeStage: (id: string, digest: string) => invoke<PackageInfo>('confirm_large_stage', { id, digest }),

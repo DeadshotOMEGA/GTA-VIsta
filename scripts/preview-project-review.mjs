@@ -3,7 +3,7 @@ export const reviewPages={
  'Review-Library':'1920,1080','Review-RemoveStore':'1280,820','Review-Installation':'1280,820',
  'Review-Confirm':'1280,820','Review-Reopen':'1280,820','Review-Dismiss':'1280,820',
  'Review-Narrow-NL':'960,620','Review-Mixed':'1280,820','Review-Replacement':'1280,820',
- 'Review-Offline':'1280,820','Review-Incompatible':'1280,820','Review-Modified':'1280,820'
+ 'Review-Offline':'1280,820','Review-Incompatible':'1280,820','Review-Modified':'1280,820','Review-VISE':'1280,820'
 }
 export function reviewFixture({page,result,examples,files,component,find,all,sources,mod,stages}){
  const send=value=>({value:structuredClone(value)})
@@ -40,6 +40,20 @@ export function reviewFixture({page,result,examples,files,component,find,all,sou
  const report={history:[],findings:[],checks:[check],reviews:book,warnings:[]}
  const panel={install_id:'example',fingerprint:'fingerprint',runner:'VODKA',build:'vodka',components:[component],issues:[],mods:[],rules_origin:'bundled',
    inventory:{files:[],managed,installation:report,conflicts:[],warnings:[],roots:{}}}
+ if(page==='Review-VISE'){
+   const vise=mod('VISE','https://github.com/letilav0/VISE','vise','Letilav','1.2.6')
+   vise.entry.requires=[]
+   rows.push(vise)
+   managed.push(file(vise,'vise_core.dll','1.2.2'))
+   report.checks.push({
+     project:vise.entry.homepage,version:'1.2.2',verified_version:true,source:'.vise-install-manifest.json',
+     files:[
+       {path:'{mods}/vise_core.dll',sha256:hash,previous_sha256:hash,change:'verified'},
+       {path:'{exe}/plugins/.disabled/vise-mnk.asi',sha256:hash,previous_sha256:hash,change:'disabled'},
+     ],
+   })
+   book.decisions.push({project:vise.entry.homepage.toLowerCase(),issue:'version',action:'version',version:'1.2.0',stamp:'old',files:{},at:'2026-12-27'})
+ }
  const selected=[stages[2]]
  if(page==='Review-Mixed')managed.push(file(examples[0],'Other.dll','0.3.0'))
  if(page==='Review-Incompatible')exact.fit={vodka:{fit:'broken'}}
@@ -80,6 +94,22 @@ export function reviewFixture({page,result,examples,files,component,find,all,sou
    for(let i=0;i<5 && !find('[data-filter=review]');i++)await wait()
    const card=id=>find('[data-key="'+id+'/'+id+'"]')
    const text=()=>find('.project-review')?.innerText||''
+   if(page==='Review-VISE'){
+     await click(card('vise').querySelector('.review-count'))
+     assert(text().includes('Installed VISE 1.2.2'),'Missing installed scope')
+     assert(text().includes('Your saved version is 1.2.0. Installed files identify 1.2.2.'),'Missing stale version explanation')
+     assert(text().includes('vise-mnk.asi')&&text().includes('Disabled · verified'),'Disabled plugin is unclear')
+     assert(!text().includes('Required files are missing')&&!text().includes('Installed files differ'),'False file issues remain')
+     if(location.search.includes('still'))return
+     await click(all('.review-finding button').find(el=>el.textContent==='Use 1.2.2'))
+     assert(book.decisions[0].version==='1.2.2'&&!card('vise').querySelector('.review-count'),'Verified version was not saved')
+     book.decisions.unshift({project:'https://github.com/letilav0/vise',issue:'version',action:'version',version:'1.2.0',stamp:'old',files:{},at:'2026-12-27'})
+     await click('.review-brief button')
+     await click(all('.project-review button').find(el=>el.textContent==='Rescan files'))
+     await click(all('.review-finding button').find(el=>el.textContent==='Clear saved version'))
+     assert(book.decisions[0].action==='revoke'&&!card('vise').querySelector('.review-count'),'Saved version was not cleared')
+     return
+   }
    if(page==='Review-Dismiss'){
      await click('.dismiss-note')
      assert(all('.dismiss-note').length===1,'Individual dismissal failed')

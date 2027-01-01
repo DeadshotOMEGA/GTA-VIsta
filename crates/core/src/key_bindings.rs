@@ -4,6 +4,7 @@ mod export;
 mod handbook;
 mod keyboard;
 mod lootgoblin;
+mod scan_ignore;
 mod workspace;
 pub use export::{Export, render};
 pub use handbook::lookup;
@@ -89,6 +90,7 @@ pub struct Report {
     pub reused: usize,
     pub warnings: BTreeMap<&'static str, usize>,
     pub scan_issues: Vec<ScanIssue>,
+    pub ignored_files: Vec<String>,
     pub unknown: Vec<String>,
     pub uncertain: Vec<String>,
     pub actions: Vec<Action>,
@@ -179,6 +181,7 @@ pub struct Context {
     vise: Option<String>,
     vodka: bool,
     root_hash: String,
+    ignore_path: Option<PathBuf>,
 }
 impl Context {
     pub fn new(s: &Session, r: &FrameworkReport, revision: String) -> Result<Self> {
@@ -320,6 +323,9 @@ impl Context {
             vise,
             vodka: install.build_id == "vodka",
             root_hash,
+            ignore_path: workspace::home(s, &r.install_id)
+                .ok()
+                .map(|dir| dir.join("ignored-scan-files.json")),
         })
     }
     pub fn validate(&self, s: &Session, id: &str) -> Result<()> {
@@ -372,6 +378,7 @@ pub struct Cache(BTreeMap<String, (String, Arc<Parsed>)>);
 struct Scan<'a> {
     ctx: &'a Context,
     report: Report,
+    ignored: BTreeSet<String>,
     cache: &'a Cache,
     staged: bool,
     next: Cache,
@@ -383,6 +390,9 @@ struct Scan<'a> {
     covered: BTreeSet<String>,
 }
 impl Scan<'_> {
+    fn ignored(&self, token: &str) -> bool {
+        self.ignored.contains(token)
+    }
     fn gap(&mut self, reason: &'static str, scope: &'static str, token: Option<&str>) {
         self.report.complete = false;
         self.report.skipped += 1;
@@ -605,6 +615,9 @@ impl Scan<'_> {
                     && matches!(ext, "md" | "txt")
                     && matches!(stem, "controls" | "hotkeys" | "readme"))
                 {
+                    if self.ignored(&token) {
+                        continue;
+                    }
                     if meta.len() > FILE || meta.len() > TOTAL - self.report.bytes {
                         if meta.len() > FILE {
                             self.gap("size", "file", Some(&token));
@@ -803,11 +816,18 @@ fn prune(n: &str) -> bool {
         )
 }
 
+pub use scan_ignore::set_scan_ignore;
+
 pub fn scan(ctx: &Context, cache: &mut Cache) -> Report {
     scan_scope(ctx, cache, false)
 }
 
 fn scan_scope(ctx: &Context, cache: &mut Cache, staged: bool) -> Report {
+    let ignored = if staged {
+        BTreeSet::new()
+    } else {
+        scan_ignore::active(ctx).unwrap_or_default()
+    };
     let report = Report {
         workspace: workspace::Desk::default(),
         install_id: ctx.id.clone(),
@@ -822,6 +842,7 @@ fn scan_scope(ctx: &Context, cache: &mut Cache, staged: bool) -> Report {
         reused: 0,
         warnings: BTreeMap::new(),
         scan_issues: vec![],
+        ignored_files: ignored.iter().cloned().collect(),
         actions: vec![],
         groups: vec![],
         unresolved: 0,
@@ -831,6 +852,7 @@ fn scan_scope(ctx: &Context, cache: &mut Cache, staged: bool) -> Report {
     let mut s = Scan {
         ctx,
         report,
+        ignored,
         cache,
         staged,
         next: Cache::default(),

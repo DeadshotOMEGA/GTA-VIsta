@@ -68,14 +68,25 @@ export function releaseDate(release: Pick<ModVersion, 'released'> | undefined, l
 }
 
 interface VersionEvidence {
+  portableApplication?: boolean
   review?: import('./review').ProjectReview
   version?: string
   installed?: string | null
   current?: Pick<PackageInfo, 'status' | 'version'>
 }
 
-export function releaseState({ version, installed, current,review }: VersionEvidence, fit: Fit['fit'], pinned: boolean, stale: boolean) {
+export function releaseState({ version, installed, current,review,portableApplication }: VersionEvidence, fit: Fit['fit'], pinned: boolean, stale: boolean) {
   const saved = current?.version === version ? current?.status : undefined
+  if (portableApplication) {
+    const difference = installed && version
+      ? compareReleases(version.replace(/^app-/i, ''), installed.replace(/^app-/i, '')) : null
+    if (!stale && difference !== null && difference > 0) {
+      if (saved === 'staged') return 'updateStaged'
+      if (saved === 'downloaded') return 'updateDownloaded'
+      return 'update'
+    }
+    return 'portable'
+  }
   if(review?.mixed)return 'mixed'
   if (fit === 'impossible' || fit === 'broken') return 'incompatible'
   if (fit === 'made_for') return 'checkBuild'

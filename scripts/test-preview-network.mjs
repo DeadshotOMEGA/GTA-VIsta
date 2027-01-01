@@ -532,7 +532,7 @@ async function exerciseFilters({ page, find, all, enterText, examples }) {
   const status = id => card(id)?.querySelector('.release-status')?.dataset.status
   const expected = {
     all: [0, 1, 2, 3, 4, 5], downloaded: [5], staged: [3],
-    installed: [0, 1, 2], current: [1], updates: [0, 2], source: [4], review: [],
+    portable: [], installed: [0, 1, 2], current: [1], updates: [0, 2], source: [4], review: [],
   }
   if (page === 'Discover-Older-NL') {
     expected.current = []

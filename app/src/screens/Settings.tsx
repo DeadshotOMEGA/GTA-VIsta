@@ -6,6 +6,7 @@ import { useState } from 'react'
 import {BindingBackups} from '../components/BindingTools'
 import { useTranslation } from 'react-i18next'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { invoke } from '@tauri-apps/api/core'
 import { open } from '@tauri-apps/plugin-dialog'
 import { CircleAlert, FolderOpen, RefreshCw } from 'lucide-react'
 import { api, sourceDisplay, sourceError, toUiError, type Boot, type SourceView, type UiError, type StorageFolder, type StorageInfo } from '../api'
@@ -14,9 +15,12 @@ import { ErrorBox } from '../components/ErrorBox'
 import { Toggle } from '../components/Toggle'
 import { Dialog } from '../components/Dialog'
 import { RepositoryButton } from '../components/RepositoryButton'
-import { keys, useCatalog, useSources } from '../hooks/data'
+import { keys, useBoot, useCatalog, useRepositories, useSources } from '../hooks/data'
 import { SourceHistory,LinkSource } from '../components/SourceReview'
 import { useSourceRefresh } from '../hooks/sourceRefresh'
+import { appKey, useApps } from '../hooks/portable'
+import { application, isPortableMethod, type Method } from '../portable'
+import { repositoriesFor } from '../manage'
 import { ApiUsage } from '../components/ApiUsage'
 
 function bytes(n: number, lang: string): string {
@@ -170,6 +174,10 @@ export function Sources({ onAdded }: { onAdded?: () => void }) {
   const { t } = useTranslation()
   const qc = useQueryClient()
   const sources = useSources()
+  const game = useBoot().data?.active
+  const repos = useRepositories().data
+  const apps = useApps()
+  const [savingType, setSavingType] = useState<string>()
   const catalog = useCatalog(!onAdded)
   const refresh = useSourceRefresh(catalog.data)
   const [url, setUrl] = useState('')
@@ -197,6 +205,26 @@ export function Sources({ onAdded }: { onAdded?: () => void }) {
       setBusy(false)
     }
   }
+  async function setProjectType(source: SourceView, method: Method) {
+    if (!source.project) return
+    const project = repositoriesFor(repos, source.project)?.primary_url ?? source.project
+    const app = application(apps.data, project)
+    setSavingType(source.id)
+    setError(null)
+    try {
+      await invoke('portable_change', {
+        request: {
+          action: 'preferences', project, game: game ?? null, revision: app?.revision, method,
+          owner: !app && isPortableMethod(method) ? 'application' : undefined,
+        },
+      })
+      await qc.invalidateQueries({ queryKey: appKey })
+    } catch (e) {
+      setError(toUiError(e))
+    } finally {
+      setSavingType(undefined)
+    }
+  }
   const label = (s: SourceView) =>
     ({
       official: t('settings.sourceOfficial'),
@@ -220,6 +248,9 @@ export function Sources({ onAdded }: { onAdded?: () => void }) {
       <ul className="mod-list source-rows">
         {!onAdded && (sources.data ?? []).map((s) => {
           const source = refresh.status(s.id, s.kind)
+          const project = s.project && (repositoriesFor(repos, s.project)?.primary_url ?? s.project)
+          const app = application(apps.data, project)
+          const type = isPortableMethod(app?.method) ? app!.method : 'auto'
           const refreshLabel = t('usage.refresh', { name: sourceDisplay(s.name) })
           return <li key={s.id} className={s.enabled ? 'mod-row' : 'mod-row off'}>
             <Toggle
@@ -233,7 +264,7 @@ export function Sources({ onAdded }: { onAdded?: () => void }) {
               <span className="muted small">
                 {label(s)} · {sourceDisplay(s.detail)}
               </span>
-              {s.enabled&&s.project&&source.problem&&<LinkSource source={s}/>}
+              {s.enabled&&s.project&&(source.problem||source.noPackage)&&<LinkSource source={s}/>}
               {s.enabled && <span className={source.cached || source.queued ? 'warn-text small' : 'muted small'}>{source.info}</span>}
             </div>
             {s.enabled && (
@@ -245,13 +276,26 @@ export function Sources({ onAdded }: { onAdded?: () => void }) {
             {(s.kind === 'github' || s.kind === 'gitea') && s.project && (
               <RepositoryButton primary={s.project} compact />
             )}
+            {(s.kind === 'github' || s.kind === 'gitea') && project && apps.enabled && (
+              <select className="select source-type" value={type}
+                aria-label={t('settings.projectTypeFor', { name: sourceDisplay(s.name) })}
+                disabled={!apps.data || !!savingType || !!app?.pending}
+                onChange={(e) => void setProjectType(s, e.target.value as Method)}>
+                <option value="auto" disabled={!!app?.active}>{t('settings.projectTypeAuto')}</option>
+                <option value="portable">{t('settings.projectTypePortable')}</option>
+                <option value="portable_plugins">{t('settings.projectTypePortablePlugins')}</option>
+              </select>
+            )}
             {s.removable && (
               <button type="button" className="btn-link danger" onClick={() => void api.setSource(s.id, null, true).then(set).catch((e) => setError(sourceError(e)))}>
                 {t('common.remove')}
               </button>
             )}
             {s.enabled && source.message && (
-              <span className="source-issue warn-text small"><CircleAlert size={14} />{source.message}</span>
+              <span className={source.noPackage ? 'source-issue muted small' : 'source-issue warn-text small'}>
+                {!source.noPackage && <CircleAlert size={14} />}
+                {source.noPackage ? t('download.projectZipHelp') : source.message}
+              </span>
             )}
           </li>
         })}

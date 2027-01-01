@@ -171,17 +171,15 @@ export function KeyBindings({
         <p role="status">{t('bindings.working')}</p>
       ) : (
         <>
-          {r.complete ? (
-            <ScanIssuesButton report={r} scan={scan} />
-          ) : (
-            <div className="banner warn kb-scan-banner" role="status">
-              <div>
+          <div className={r.complete ? undefined : 'banner warn kb-scan-banner'}>
+            {!r.complete && (
+              <div role="status">
                 <strong>{partialTitle}</strong>
                 <p>{t('bindings.partial')}</p>
               </div>
-              <ScanIssuesButton report={r} scan={scan} />
-            </div>
-          )}
+            )}
+            <ScanIssuesButton report={r} scan={scan} />
+          </div>
           <PageTools
             key={r.install_id}
             r={r}

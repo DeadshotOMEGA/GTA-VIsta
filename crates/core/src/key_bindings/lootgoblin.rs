@@ -4,6 +4,7 @@ use serde::Deserialize;
 
 pub(super) const PROJECT: &str = "https://github.com/Matotoru/LootGoblinTracker";
 const SETTINGS: &str = "server/config.json";
+pub(super) const SETTINGS_TOKEN: &str = "{LootGoblin}/server/config.json";
 const SOURCE: &str = "{LootGoblin}/server/config.json";
 const LIMIT: u64 = 64 * 1024;
 
@@ -80,19 +81,14 @@ pub(super) fn scan(s: &mut Scan<'_>) {
         Ok(None) => return,
         Err(()) => return s.gap("linkedSettings", "folder", Some("{LootGoblin}")),
     };
+    if s.ignored(SETTINGS_TOKEN) {
+        return;
+    }
     let Some(cfg) = read(copy) else {
-        return s.gap(
-            "linkedSettings",
-            "file",
-            Some("{LootGoblin}/server/config.json"),
-        );
+        return s.gap("linkedSettings", "file", Some(SETTINGS_TOKEN));
     };
     if !cfg.vodka_dir.is_absolute() {
-        return s.gap(
-            "linkedSettings",
-            "file",
-            Some("{LootGoblin}/server/config.json"),
-        );
+        return s.gap("linkedSettings", "file", Some(SETTINGS_TOKEN));
     }
     let recognized_target = crate::ownership::path_key(&cfg.vodka_dir)
         .ok()
@@ -108,11 +104,7 @@ pub(super) fn scan(s: &mut Scan<'_>) {
         return;
     }
     let Some(keys) = codes(&cfg.overlay_config) else {
-        return s.gap(
-            "linkedSettings",
-            "file",
-            Some("{LootGoblin}/server/config.json"),
-        );
+        return s.gap("linkedSettings", "file", Some(SETTINGS_TOKEN));
     };
     let native = s.ctx.owners.values().find(|owner| {
         owner.active

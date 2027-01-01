@@ -125,6 +125,7 @@ export interface BindingReport {
   complete: boolean
   warnings: Record<string, number>
   scan_issues?: BindingScanIssue[]
+  ignored_files?: string[]
   checked: number
   skipped: number
   visited: number

@@ -487,3 +487,36 @@ fn pr31_pagination_targets_prior_release_and_ambiguous_order_only() {
     assert!(requests.is_empty());
     assert_eq!(cached.mods[0].entry.latest().unwrap().version, "stable-3");
 }
+
+#[test]
+fn release_less_repository_stays_in_catalog_and_gets_its_first_release() {
+    let (_temp, dirs, config) = setup(1);
+    let id = &config.sources[0].id;
+    let empty = Fake {
+        reply: Reply::Empty,
+        ..Default::default()
+    };
+    let load = |http: &Fake, mode| load_with(http, &dirs, &config, Some("vodka"), mode);
+    let (catalog, statuses) = load(&empty, RefreshMode::Source(id.clone()));
+    let source = |catalog: &Catalog| {
+        catalog
+            .mods
+            .iter()
+            .find(|m| &m.source_id == id)
+            .unwrap()
+            .clone()
+    };
+    let before = source(&catalog);
+    assert!(before.entry.versions.is_empty());
+    assert!(catalog.problems.iter().all(|p| &p.source_id != id));
+    assert!(
+        statuses
+            .iter()
+            .any(|s| &s.source_id == id && s.review.problem.as_deref() == Some("no_releases"))
+    );
+    let (cached, _) = load(&empty, RefreshMode::Snapshot);
+    assert_eq!(source(&cached).key, before.key);
+    let (published, _) = load(&Fake::default(), RefreshMode::Source(id.clone()));
+    assert_eq!(source(&published).key, before.key);
+    assert!(source(&published).entry.latest().is_some());
+}

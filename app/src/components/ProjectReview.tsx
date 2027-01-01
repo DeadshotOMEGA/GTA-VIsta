@@ -18,7 +18,8 @@ const labels:Record<IssueCode,[string,string]>={
   incompatible:['Incompatible game build. Check the supported builds.','Incompatibele spelversie. Controleer de ondersteunde versies.'],
   dependency:['Required dependency missing or conflicting.','Vereiste afhankelijkheid ontbreekt of conflicteert.'],
   duplicate:['Multiple loaders can load the same plugin.','Meerdere laders kunnen dezelfde plug-in laden.'],
-  missing:['Required files are missing. Review before reinstalling.','Vereiste bestanden ontbreken. Controleer voor herinstallatie.'],
+  missing:['Required files are missing.','Vereiste bestanden ontbreken.'],
+  staleVersion:['Saved version differs from the verified installation.','De opgeslagen versie wijkt af van de geverifieerde installatie.'],
   modified:['Installed files differ from the earlier record.','Geïnstalleerde bestanden wijken af van de eerdere gegevens.'],
   unknown:['The installed version is unknown.','De geïnstalleerde versie is onbekend.'],
   ahead:['Installed version is ahead of the published release.','De geïnstalleerde versie is nieuwer dan de gepubliceerde versie.'],
@@ -62,7 +63,8 @@ export function ReviewPanel({download,mod,reveal,rescan}:{download:DownloadState
  const [editor,setEditor]=useState(false),[manual,setManual]=useState(''),[selected,setSelected]=useState('')
  const [later,setLater]=useState(false),[busy,setBusy]=useState(false),[error,setError]=useState('')
  const r=download.review
- if(!r||(!r.issues.length&&r.installed===undefined&&!r.decisions.length))return null
+ const showVersionReview=!download.portableApplication
+ if(!r||(!r.issues.length&&(!showVersionReview||r.installed===undefined&&!r.decisions.length)))return null
  const {outstanding,issues,files,latest,decision}=r
  const sourceId=r.status?.source_id??mod.source_id
  const reviewed=issues.filter(i=>!!i.reviewed)
@@ -71,21 +73,22 @@ export function ReviewPanel({download,mod,reveal,rescan}:{download:DownloadState
  const version=choices.find(v=>v.version===selected)??latest
  const eligible=!!latest&&!r.warning&&!download.stale&&!r.mixed&&!r.replacement&&!r.missing
  const modified=r.issues.some(i=>['modified','different'].includes(i.code))
- const matched=files.filter(f=>f.state==='verified').length
+ const matched=files.filter(f=>f.state==='verified'||f.state==='disabled').length
+ const disabled=files.filter(f=>f.state==='disabled')
  const method={
  exact:w('Exact file match','Exacte bestandsovereenkomst'),package:w('Verified package','Geverifieerd pakket'),
  manual:w('Set by you','Zelf ingesteld'),number:w('Version comparison','Versievergelijking'),unknown:w('Unverified version','Versie onbekend'),
  confirm:w('Confirmed by you','Door jou bevestigd'),modified:w('Modified · Confirmed by you','Gewijzigd · Door jou bevestigd'),
  identify:w('Identified by you','Door jou geïdentificeerd'),mixed:t('release.mixed')
  }[r.method]
- const stateLabels:Record<string,string>={compatible:w('Compatible','Compatibel'),verified:w('Verified','Geverifieerd'),missing:w('Missing','Ontbreekt'),unreadable:w('Unreadable','Onleesbaar'),modified:w('Modified','Gewijzigd'),present:w('Present','Aanwezig')}
- async function save(action:Action,issue?:ReviewIssue){
+ const stateLabels:Record<string,string>={disabled:w('Disabled · verified','Uitgeschakeld · geverifieerd'),compatible:w('Compatible','Compatibel'),verified:w('Verified','Geverifieerd'),missing:w('Missing','Ontbreekt'),unreadable:w('Unreadable','Onleesbaar'),modified:w('Modified','Gewijzigd'),present:w('Present','Aanwezig')}
+ async function save(action:Action,issue?:ReviewIssue,versionOverride?:string){
   if(!game||!r||busy)return
   if(issue?.code==='source'){await source.decide([sourceId],action==='reopen'?'reopen':'review');return}
   setBusy(true);setError('')
   try{
    const target=action==='identify'?version:latest
-   const v=action==='version'?manual.trim():action==='modified'?r.installed??target?.version:target?.version
+   const v=action==='version'?versionOverride??manual.trim():action==='modified'?r.installed??target?.version:action==='revoke'?null:target?.version
    await invoke('project_decision',{installId:game,request:{
      revision:tracker.records?.reviews?.revision??0,fingerprint:scan.data?.fingerprint,
      catalog_key:mod.source_id?mod.key:null,latest:latest??null,
@@ -101,8 +104,28 @@ export function ReviewPanel({download,mod,reveal,rescan}:{download:DownloadState
   const req=code==='dependency'||code==='incompatible'
   const src=code==='source'
   const duplicate=code==='duplicate'
+  if(code==='staleVersion'&&r?.staleVersion){
+   const {saved,detected}=r.staleVersion
+   return <div className="review-finding" data-level={i.severity}>
+    <div><strong>{w(...levels[i.severity])}</strong> · {w(
+      `Your saved version is ${saved}. Installed files identify ${detected}.`,
+      `Je opgeslagen versie is ${saved}. De geïnstalleerde bestanden komen overeen met ${detected}.`,
+    )}</div>
+    <div className="review-actions">
+     <button className="btn-link" disabled={!canWrite} onClick={()=>void save('version',undefined,detected)}>
+      {w(`Use ${detected}`,`${detected} gebruiken`)}
+     </button>
+     <button className="btn-link" disabled={!canWrite} onClick={()=>void save('revoke')}>
+      {w('Clear saved version','Opgeslagen versie wissen')}
+     </button>
+    </div>
+   </div>
+  }
   return <div className="review-finding" key={code} data-level={i.severity}>
     <div><strong>{w(...levels[i.severity])}</strong> · {w(...labels[code])}</div>
+    {!!i.files?.length&&<ul className="review-affected">
+      {i.files.map(f=><li key={f.path}><code>{f.path}</code></li>)}
+    </ul>}
     {code==='safety'&&<small>{r?.warning}</small>}
     {src&&<small>{source.status(sourceId).message}</small>}
     <div className="review-actions">
@@ -115,14 +138,24 @@ export function ReviewPanel({download,mod,reveal,rescan}:{download:DownloadState
     </div>
   </div>
  }
+ const installedLabel=showVersionReview&&r.installed?w(
+  `Installed ${mod.entry.name} ${r.installed}`,
+  `Geïnstalleerd: ${mod.entry.name} ${r.installed}`,
+ ):null
  return <section className="project-review" data-detail="review" tabIndex={-1}>
+  {installedLabel&&<strong>{installedLabel}</strong>}
   {outstanding.length>0&&!later&&<div className="review-box outstanding">
    <strong>{t('release.review')} · {outstanding.length}</strong>
    {outstanding.map(issueRow)}
   </div>}
   {later&&<button className="btn-link" onClick={()=>setLater(false)}>{t('release.review')} · {outstanding.length}</button>}
   {reviewed.length>0&&<details open={!outstanding.length} className="review-box"><summary>{w('Reviewed issues','Beoordeelde problemen')} · {reviewed.length}</summary>{reviewed.map(issueRow)}</details>}
-  {r.installed!==undefined&&<>
+  {showVersionReview&&!!disabled.length&&<div className="review-disabled">
+   {disabled.map(f=><div className="review-file" key={f.path} data-state="disabled">
+    <code>{f.path}</code><b>{stateLabels.disabled}</b>
+   </div>)}
+  </div>}
+  {showVersionReview&&r.installed!==undefined&&<>
     <div className="review-row review-brief">
      <span>{r.current?t('release.current')+' · ':''}{method}</span>
      <button className="btn-link" onClick={()=>setEditor(!editor)}>{editor?t('common.close'):w('Review installation','Installatie beoordelen')}</button>

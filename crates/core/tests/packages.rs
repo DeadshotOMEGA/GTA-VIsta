@@ -94,6 +94,33 @@ fn setup(file: &str, data: Vec<u8>) -> (TempDir, Session, Catalog, Arc<Fixture>)
 }
 
 #[test]
+fn unreleased_project_import_keeps_the_zip_and_stages_offline() {
+    let (root, mut s, mut cat, fixture) =
+        setup("publisher.zip", zip(&[("mods/Test.asi", b"fixture")]));
+    let source =
+        aviary_core::catalog::source_from_url("https://git.gtahub.st/seven/test", None).unwrap();
+    cat.mods[0].source_id = source.id.clone();
+    s.config.add_source(source);
+    s.config.auto_stage_downloads = false;
+    let file = root.path().join("Author preview.zip");
+    fs::write(&file, &fixture.data).unwrap();
+    let key = "source:test";
+    assert!(s.import_project_zip(&cat, key, &file).is_err());
+    cat.mods[0].entry.versions.clear();
+    let saved = s.import_project_zip(&cat, key, &file).unwrap();
+    assert_eq!(saved.status, Status::Downloaded);
+    assert_eq!(saved.version, "Local ZIP");
+    assert_eq!(saved.filename, "Author preview.zip");
+    assert_eq!(saved.url, saved.project.as_deref().unwrap());
+    assert!(saved.identity.is_none());
+    let duplicate = s.import_project_zip(&cat, key, &file).unwrap();
+    assert_eq!(duplicate.id, saved.id);
+    assert_eq!(fs::read(&file).unwrap(), fixture.data);
+    assert_eq!(s.stage_download(&saved.id).unwrap().status, Status::Staged);
+    assert_eq!(fixture.requests.load(Ordering::Relaxed), 0);
+}
+
+#[test]
 fn project_method_is_opt_in_and_keeps_existing_packages_and_profile_intact() {
     let (root, mut s, mut cat, _) = setup("Test.asi", b"fixture".to_vec());
     let runner = root.path().join("runner");

@@ -38,7 +38,7 @@ export interface InstallRecord extends InstallDraft {
 }
 
 export interface InstallationReport {
-  checks?: {project:string;version?:string|null;source:string;files:InstallFile[];incomplete:boolean}[]
+  checks?: {project:string;version?:string|null;verified_version?:boolean;source:string;files:InstallFile[];incomplete:boolean}[]
   reviews?:{revision:number;decisions:import('./review').ReviewDecision[]}
   findings: InstallRecord[]
   history: InstallRecord[]

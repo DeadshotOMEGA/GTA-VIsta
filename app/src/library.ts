@@ -14,7 +14,7 @@ export function librarySort(value?: string): Sort {
 }
 
 const lifecycle: CardStatus[] = [
-  'source', 'downloaded', 'staged', 'installed', 'current', 'pinned', 'ahead', 'compare',
+  'source', 'downloaded', 'staged', 'portable', 'installed', 'current', 'pinned', 'ahead', 'compare',
   'update', 'updateDownloaded', 'updateStaged', 'cached', 'incompatible', 'checkBuild', 'unavailable', 'checking',
 ]
 

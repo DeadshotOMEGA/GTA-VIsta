@@ -1,8 +1,9 @@
 import {projectReview,type ProjectReview} from '../review'
 import { checkTransferredGuide } from './refresh'
 import { canonicalProject, repositoryRoot } from '../manage'
+import { matchingDependencyWarnings } from '../details'
 import { useApps } from './portable'
-import { application, pluginChecks, suggestion } from '../portable'
+import { application, isPortableMethod, portableVersion, pluginChecks, suggestion } from '../portable'
 import { useMemo, useRef, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
@@ -43,6 +44,8 @@ export interface DownloadState {
   appUnavailable?: boolean
   portable?: boolean
   appOwner?: 'application'|'assisted'|'manual'
+  portableApplication?: boolean
+  importProjectZip?: () => void
   overrideMethod?: string
   download: () => void
   zip?: { filename: string; pick: () => void }
@@ -97,23 +100,26 @@ export function useDownloads(installed: Installed | null | undefined) {
     return file ? projectVersion(file) ?? finding?.version ?? null : installed.package_versions?.[mod.key] ?? finding?.version
   }
 
-  async function transfer(mod: CatalogMod, release: ModVersion, saved?: PackageInfo, local = false) {
+  async function transfer(mod: CatalogMod, release: ModVersion | undefined, saved?: PackageInfo, local = false) {
     if (busy.current) return
     busy.current = true
-    const { version, asset } = release
+    const version = release?.version ?? saved?.version ?? t('download.localZip')
+    const asset = release?.asset
     const label = `${mod.entry.name} · ${version}`
-    const zip = zipFilename(asset.url)
+    const zip = asset && zipFilename(asset.url)
     const pick = () => void transfer(mod, release, undefined, true)
     setNotice({ busy: true, label, title: t(local ? 'download.importing' : saved ? 'download.staging' : 'download.inProgress') })
     try {
       // The Stage action is always offline, even if this archive has changed.
-      const pkg = saved ? await api.stageDownload(saved.id) : local
-        ? await api.localRelease(mod.key, version, asset,release.identity) : await api.downloadMod(mod.key, version, asset,release.identity)
+      const pkg = saved ? await api.stageDownload(saved.id) : !release
+        ? await api.localProjectZip(mod.key)
+        : local ? await api.localRelease(mod.key, version, release.asset, release.identity)
+          : await api.downloadMod(mod.key, version, release.asset, release.identity)
       if (pkg?.stage_review) setNotice(null)
       const result = pkg && await reviewStage(pkg)
       if (!result) return setNotice(null)
       const project = repositoryRoot(mod.entry.homepage ?? '')
-      if (project) {
+      if (project && release) {
         const text=release.changelog ? tr(release.changelog,i18n.language) : ''
         // Advice is optional. Never delay or fail a successful transfer.
         void checkTransferredGuide(client,project,result,text).catch(()=>undefined)
@@ -125,7 +131,7 @@ export function useDownloads(installed: Installed | null | undefined) {
       })
     } catch (e) {
       const error = toUiError(e)
-      const filename = releaseFilename(asset.url)
+      const filename = asset ? releaseFilename(asset.url) : saved?.filename
       const canPick = !error.limit_mib && (!!zip || (!saved && (
         local || !!error.network || ['network', 'not_found', 'download_corrupt'].includes(error.kind)
       )))
@@ -159,16 +165,23 @@ export function useDownloads(installed: Installed | null | undefined) {
   function forMod(mod: CatalogMod, selected?: ModVersion): DownloadState {
     const release = selected ?? latestVersion(mod.entry)
     const saved = byMod.get(mod.key)
-    const current = release && saved?.find(p => matchesAsset(p, mod.key, release))
+    const source = sources?.find(s => s.id === mod.source_id)
+    const projectZip = !release && !!source?.enabled && !!source.project
+    const current = release ? saved?.find(p => matchesAsset(p, mod.key, release))
+      : projectZip ? saved?.find(p => p.version === 'Local ZIP' && p.url.toLowerCase() === p.project?.toLowerCase()) : undefined
     const zip = release && zipFilename(release.asset.url)
     const file = matchFor(mod)
     const finding = findingFor(mod)
     const app = application(apps.data, repositoriesFor(repositories.data,mod.entry.homepage ?? '')?.primary_url ?? mod.entry.homepage)
     const present = app?.active && app.status !== 'missing' && app.status !== 'incomplete'
-    const local = present ? app.version ?? null : app?.active ? (file || finding ? null : undefined) : installedVersion(mod, finding, file)
     const guess = apps.enabled ? suggestion(mod.entry.homepage??'',current) : 'auto'
-    const override = !app?.active ? current?.inspection?.override_method ?? app?.method : app.method
+    const savedMethod = saved?.find(p => p.inspection?.override_method)?.inspection?.override_method
+    const override = app?.method !== undefined && app.method !== 'auto'
+      ? app.method : current?.inspection?.override_method ?? savedMethod
     const method = override && override !== 'auto' ? override : guess.startsWith('portable') ? guess : undefined
+    const portableApplication = isPortableMethod(override)
+    const local = portableApplication ? (present ? portableVersion(app) : undefined)
+      : present ? app.version ?? null : app?.active ? (file || finding ? null : undefined) : installedVersion(mod, finding, file)
     const requirements = dependenciesFor(frameworks.isError ? undefined : frameworks.data,
       rules.data, repositories.data, undefined, mod.entry.homepage, mod)
     const owned = installed?.state.mods[mod.key]
@@ -176,15 +189,18 @@ export function useDownloads(installed: Installed | null | undefined) {
     const blocked=!!installed && (requirements.status === 'missing' || requirements.status === 'conflict')
     const pinned=!!installed?.state.pinned?.includes(mod.key)
     const fit=installed?mod.fit?.[installed.build_id]:undefined
-    const newest=latestVersion(mod.entry)
+    const warning = catalog?.safety_warnings?.[mod.key] ?? matchingDependencyWarnings(
+      catalog?.dependency_warnings?.[mod.key],
+      frameworks.isError ? undefined : frameworks.data,
+    )[0]?.text
     const sourceId = mod.source_id || sources?.find(s=>s.enabled && s.project &&
       canonicalProject(s.project,repositories.data)===canonicalProject(mod.entry.homepage,repositories.data))?.id
     const review=projectReview({mod,links:repositories.data,rows:files.data??[],history:tracking.records,
       inventory:frameworks.data?.inventory,saved:saved??[],installed:local,status:catalog?.source_status?.find(s=>s.source_id===sourceId),
-      fit,blocked,pinned,app,game:frameworks.data?.install_id,dependencies:JSON.stringify(requirements.dependencies),
+      fit,blocked,pinned,app,portableApplication,game:frameworks.data?.install_id,dependencies:JSON.stringify(requirements.dependencies),
       ready:!!installed&&files.isSuccess&&tracking.reportStatus==='success'&&!frameworks.isError&&!!packages.data,
       compatible:requirements.dependencies.filter(d=>d.status==='satisfied').map(d=>requirements.find(d.provider??d.id)).flatMap(c=>c?.path&&c.version?[{path:c.path,version:c.version}]:[]),
-      warning:catalog?.safety_warnings?.[mod.key]??Object.values(newest?.changelog??{}).find(s=>/release (?:has been |is )?withdrawn|do not (?:run|install|use) (?:this |the )?(?:installer|release|version)/i.test(s))})
+      warning})
     return {
       review,
       installed: review.installed,
@@ -196,14 +212,16 @@ export function useDownloads(installed: Installed | null | undefined) {
       hasGame: !!installed && tracking.enabled,
       locked: tracking.locked,
       requirementBlocked: !!installed && (requirements.status === 'missing' || requirements.status === 'conflict'),
-      portable: method?.startsWith('portable'),
+      portable: isPortableMethod(method),
+      portableApplication,
+      importProjectZip: projectZip ? () => void transfer(mod, undefined, undefined, true) : undefined,
       appOwner: present ? app.owner : undefined,
       overrideMethod: override !== 'auto' ? override : undefined,
       appUnavailable: !!app?.active && !present,
       pluginWarning: !!app?.active && (app.status==='missing'||app.status==='incomplete'||app.changed||pluginChecks(app,frameworks.data?.inventory,frameworks.data?.install_id).some(c=>c.state!=='match')),
       method: method ?? installationMethod(current ? [current] : [], file?.project_link?.method, file?.link?.method,
         sameRelease ? finding.method : null),
-      version: release?.version,
+      version: release?.version ?? current?.version,
       current,
       zip: release && zip && (!current?.downloads || current.stage_error) ? {
         filename: zip,
@@ -216,7 +234,7 @@ export function useDownloads(installed: Installed | null | undefined) {
         if (release && !notice && !current?.downloads) void transfer(mod, release)
       },
       stage() {
-        if (release && !notice && current?.downloads && current.status !== 'staged') void transfer(mod, release, current)
+        if (!notice && current?.downloads && current.status !== 'staged') void transfer(mod, release, current)
       },
       openStaging: current?.status === 'staged' ? () => void open(current, 'staging') : undefined,
       openDownload: current?.downloads ? () => void open(current, 'downloads') : undefined,
@@ -261,7 +279,14 @@ export function useDownloads(installed: Installed | null | undefined) {
       const link = file.project_link ?? file.link
       if (link) projectMod(link.url)
     }
-    for (const app of apps.data ?? []) if(app.active && app.project) projectMod(app.project)
+  }
+  for (const app of apps.data ?? []) {
+    if (!app.project) continue
+    const project = canonicalProject(app.project, repositories.data)
+    if (app.active || isPortableMethod(app.method) && sources?.some(source =>
+      source.enabled && source.project && canonicalProject(source.project, repositories.data) === project)) {
+      projectMod(app.project)
+    }
   }
   return { forMod, projectMod, localProjects, notice, close, rescan, inventory }
 }

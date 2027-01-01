@@ -243,3 +243,35 @@ fn packaged_text_and_prerequisite_scopes() {
     assert_eq!(g.parts[0].task, Task::Prerequisites);
     assert_eq!(g.parts[1].text, "Main");
 }
+
+#[test]
+fn dependency_versions_are_separate_from_package_withdrawals() {
+    let cached = "The installer opens the right folder. - Or VISE 1.0.0. VISE 0.9.10 and 0.9.8 work too. Please do not use 0.9.0:";
+    let mut legacy = Guide {
+        warning: Some(cached.into()),
+        ..Default::default()
+    };
+    legacy.scope_legacy_warning();
+    assert!(legacy.warning.is_none());
+    assert_eq!(legacy.dependency_warnings[0].component, "vise");
+    assert_eq!(legacy.dependency_warnings[0].version, "0.9.0");
+
+    let guide = parse(
+        "Install.bat opens the right folder.\n- VISE 1.0.0 and 0.9.8 work too. Please do not use 0.9.0:\nThe menu may not open.",
+    );
+    assert!(guide.warning.is_none());
+    assert_eq!(guide.dependency_warnings.len(), 1);
+    assert_eq!(guide.dependency_warnings[0].version, "0.9.0");
+
+    let other =
+        parse("Do not use ScriptHook VI v0.4.0. Do not run the installer from this release.");
+    assert_eq!(other.dependency_warnings[0].component, "shvi");
+    assert_eq!(other.dependency_warnings[0].version, "0.4.0");
+    assert!(
+        other
+            .warning
+            .as_deref()
+            .unwrap()
+            .contains("Do not run the installer")
+    );
+}

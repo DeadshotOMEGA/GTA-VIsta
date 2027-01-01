@@ -1,7 +1,9 @@
 //! Display-only directions. Keep task and heading context together, including
 //! alternatives after the first install section. Never interpret commands.
 use super::install_notes::{excluded_heading, heading, install_heading, plain, standalone_step};
+use regex::Regex;
 use serde::{Deserialize, Serialize};
+use std::sync::LazyLock;
 
 #[derive(Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Debug)]
 #[serde(rename_all = "lowercase")]
@@ -22,48 +24,104 @@ pub struct Part {
 pub struct Guide {
     pub parts: Vec<Part>,
     pub warning: Option<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub dependency_warnings: Vec<DependencyWarning>,
     pub clipped: bool,
 }
 
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct DependencyWarning {
+    pub component: String,
+    pub version: String,
+    pub text: String,
+}
+
+// A named dependency is the object of the instruction, even when a nearby
+// sentence mentions the mod's installer. Only explicit numeric versions
+// become actionable dependency warnings.
+const DEPENDENCY_NAMES: &str = r"vise|vicehook|shvi|scripthook[ -]?vi|kerosene|uikit";
+
+fn dependency_warning(text: &str, from: usize) -> Option<DependencyWarning> {
+    static MENTION: LazyLock<Regex> =
+        LazyLock::new(|| Regex::new(&format!(r"(?i)\b(?:{DEPENDENCY_NAMES})\b")).unwrap());
+    static DIRECTIVE: LazyLock<Regex> = LazyLock::new(|| {
+        Regex::new(&format!(
+            r"(?i)\b(?:do not|don't|avoid)\s+(?:use|using|run|running|install|installing)\s+(?:(?:the |this )?installer\s+(?:on|with|for)\s+)?(?:(?P<component>{DEPENDENCY_NAMES})\s+)?(?:version\s+)?v?(?P<version>\d+(?:\.\d+){{1,3}}(?:[-.]?(?:alpha|beta|rc)[.-]?\d*)?)\b"
+        )).unwrap()
+    });
+    let captures = DIRECTIVE
+        .captures_iter(text)
+        .find(|m| m.get(0).is_some_and(|directive| directive.start() >= from))?;
+    let directive = captures.get(0)?;
+    let tail = text[directive.end()..].trim_start();
+    if !tail.is_empty() && !tail.starts_with(['.', ':', ';', ')', ',']) {
+        return None;
+    }
+    let component = captures.name("component").or_else(|| {
+        let prior = &text[..directive.start()];
+        let component = MENTION.find_iter(prior).last()?;
+        let context = &prior[component.end()..];
+        (tail.starts_with(':')
+            && context.len() <= 160
+            && context.bytes().any(|c| c.is_ascii_digit()))
+        .then_some(component)
+    })?;
+    let name = component
+        .as_str()
+        .to_ascii_lowercase()
+        .replace(['-', ' '], "");
+    let component = if name == "scripthookvi" {
+        "shvi".into()
+    } else {
+        name
+    };
+    Some(DependencyWarning {
+        component,
+        version: captures.name("version")?.as_str().to_owned(),
+        text: text.chars().take(520).collect(),
+    })
+}
+
+impl Guide {
+    pub(super) fn scope_legacy_warning(&mut self) {
+        if let Some(text) = self.warning.take() {
+            if let Some(note) = dependency_warning(&text, 0) {
+                self.add_dependency_warning(note);
+            }
+            self.warning = project_warning(&text).map(str::to_owned);
+        }
+    }
+
+    fn add_dependency_warning(&mut self, note: DependencyWarning) {
+        if !self
+            .dependency_warnings
+            .iter()
+            .any(|other| other.component == note.component && other.version == note.version)
+        {
+            self.dependency_warnings.push(note);
+        }
+    }
+}
+
+fn project_warning(text: &str) -> Option<&str> {
+    text.split(". ")
+        .flat_map(|sentence| sentence.split("; "))
+        .find(|sentence| dependency_warning(sentence, 0).is_none() && withdrawn(sentence))
+}
+
 pub fn withdrawn(text: &str) -> bool {
+    static NOTICE: LazyLock<Regex> = LazyLock::new(|| {
+        Regex::new(concat!(
+            r"(?ix)\b(?:",
+            r"(?:do\s+not\s+recommend\s+running|(?:do\s+not|don't|avoid|stop)\s+(?:run|execute|launch|open|use|install|download|running|executing|launching|opening|using|installing|downloading))\s+",
+            r"(?:the\s+|this\s+|our\s+)?(?:installer|setup\.exe|install\.bat|install\.cmd|release|version|build|download|package|mod|flagged\s+executable)",
+            r"|(?:withdraw|pulled)\s+(?:this\s+|the\s+)?release",
+            r"|(?:release|distribution|installer|package|download)\s+(?:(?:has\s+been|is|was)\s+)?(?:withdrawn|suspended|under\s+security\s+review)",
+            r")\b"
+        )).unwrap()
+    });
     let t = text.to_ascii_lowercase();
-    [
-        "withdrawn",
-        "withdraw this release",
-        "pulled this release",
-        "do not run",
-        "do not execute",
-        "avoid running",
-        "do not launch",
-        "do not open",
-        "do not recommend running",
-        "do not use",
-        "don't run",
-        "do not install",
-        "do not download",
-        "distribution is suspended",
-        "distribution is under security review",
-        "stop using",
-    ]
-    .iter()
-    .any(|p| t.contains(p))
-        && [
-            "installer",
-            "setup.exe",
-            "install.bat",
-            "install.cmd",
-            "this release",
-            "release withdrawn",
-            "this version",
-            "this build",
-            "this download",
-            "distribution",
-            "this package",
-            "this mod",
-            "flagged executable",
-        ]
-        .iter()
-        .any(|p| t.contains(p))
+    NOTICE.is_match(&t)
         && ![
             "as admin",
             "as an admin",
@@ -405,12 +463,16 @@ pub fn parse(text: &str) -> Guide {
             continue;
         }
         let rendered = plain(line);
-        if !rendered.is_empty() && out.warning.is_none() {
+        if !rendered.is_empty() {
             let joined = format!("{previous} {rendered}");
-            if withdrawn(&rendered) {
-                out.warning = Some(rendered.chars().take(520).collect())
-            } else if withdrawn(&joined) {
-                out.warning = Some(joined.trim().chars().take(520).collect())
+            if let Some(note) = dependency_warning(&joined, previous.len() + 1)
+                .or_else(|| dependency_warning(&joined, 0))
+            {
+                out.add_dependency_warning(note);
+            }
+            if let Some(warning) = project_warning(&rendered).or_else(|| project_warning(&joined)) {
+                out.warning
+                    .get_or_insert_with(|| warning.chars().take(520).collect());
             }
             previous = rendered.chars().take(240).collect();
         }

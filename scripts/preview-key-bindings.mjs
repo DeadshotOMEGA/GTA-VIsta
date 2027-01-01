@@ -7,6 +7,7 @@ export const keyPages = [
   'Reviewed',
   'Partial',
   'Partial-Legacy',
+  'Ignore',
   'Narrow-NL',
   'Filters',
   'Switch',
@@ -173,25 +174,30 @@ export function keyFixture({ page, examples, find, all, enterText, boot }) {
   if (page === 'Keys-NoActions') editable.project = null
   let scans = 0
   let partialAttempt = 0
+  const ignored = new Set()
   let last
   const report = (id, rev) => {
     const second = id !== 'example'
+    const paths = page === 'Keys-Ignore'
+      ? ['invalid.ini', 'other.ini'].filter(path => !ignored.has('{scripts}/' + path))
+      : partialAttempt === 2
+        ? ['menu.ini', 'keys.json', 'overlay.toml', 'new.cfg']
+        : ['menu.ini', 'keys.json', 'overlay.toml', 'controls.cfg']
     const partial = page === 'Keys-Partial-Legacy' || (page === 'Keys-Partial' && partialAttempt < 3)
-    const paths = partialAttempt === 2
-      ? ['menu.ini', 'keys.json', 'overlay.toml', 'new.cfg']
-      : ['menu.ini', 'keys.json', 'overlay.toml', 'controls.cfg']
+      || page === 'Keys-Ignore' && paths.length > 0
     return {
       workspace,
       install_id: id,
       revision: rev,
       fingerprint: id,
-      scanned_at: '2026-12-21T18:42:31Z',
+      scanned_at: page === 'Keys-Ignore' ? new Date().toISOString() : '2026-12-21T18:42:31Z',
       complete: !partial,
-      warnings: partial ? { syntax: 4 } : {},
+      warnings: partial ? { syntax: paths.length } : {},
+      ignored_files: [...ignored],
       scan_issues: page === 'Keys-Partial-Legacy' ? undefined : partial
         ? paths.map((path) => ({ reason: 'syntax', scope: 'file', source: '{scripts}', path, count: 1 }))
         : [],
-      skipped: partial ? 4 : 0,
+      skipped: partial ? paths.length : 0,
       visited: 316,
       checked: 52,
       bytes: 329458,
@@ -233,6 +239,12 @@ export function keyFixture({ page, examples, find, all, enterText, boot }) {
           scanned_at: new Date().toISOString(),
           rules_origin: 'bundled',
         })
+      if (cmd === 'ignore_binding_scan_file' && page === 'Keys-Ignore') {
+        check(args.installId === 'example' && args.revision === String(revision), 'Wrong scan identity')
+        if (args.ignore) ignored.add(args.file)
+        else ignored.delete(args.file)
+        return send(report(args.installId, args.revision))
+      }
       if (cmd === 'scan_key_bindings') {
         scans++
         if (page === 'Keys-Error' && scans === 1) throw { kind: 'other', detail: 'Interrupted' }
@@ -475,6 +487,22 @@ export function keyFixture({ page, examples, find, all, enterText, boot }) {
       }
       if (page === 'Keys-Error') {
         check(scans === 2, 'Retry count')
+        return
+      }
+      if (page === 'Keys-Ignore') {
+        const choice = action => find('dialog[open] button[aria-label="' + action + '"]')
+        await click(find('.kb-scan-banner button'))
+        await click(choice('Ignore {scripts}/invalid.ini'))
+        check(label('Available').disabled && find('.kb-scan-banner').innerText.includes("1 file couldn't be checked"), 'Ignoring one file unlocked an incomplete scan')
+        await click(choice('Ignore {scripts}/other.ini'))
+        check(!label('Available').disabled && !find('.kb-scan-banner'), 'Ignoring all skipped files did not complete the scan')
+        check(find('dialog[open]').innerText.includes('Ignored files (2)'), 'Ignored files are not visible after completion')
+        await click(label('Close'))
+        await click(label('Rescan'))
+        check(!label('Available').disabled, 'Rescan forgot the ignored files')
+        await click(label('Scan details'))
+        await click(choice('Stop ignoring {scripts}/invalid.ini'))
+        check(label('Available').disabled && choice('Ignore {scripts}/invalid.ini'), 'Restored file was not scanned')
         return
       }
       if (page === 'Keys-Partial-Legacy') {

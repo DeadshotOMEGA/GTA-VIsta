@@ -389,7 +389,8 @@ async fn set_active(app: AppState<'_>, id: String) -> Res<Boot> {
 
 #[derive(Serialize)]
 struct CatalogView {
-    safety_warnings: std::collections::BTreeMap<String, String>,
+    #[serde(flatten)]
+    warnings: framework_online::CatalogWarnings,
     #[serde(flatten)]
     catalog: Arc<Catalog>,
     source_status: Vec<SourceStatus>,
@@ -410,8 +411,7 @@ fn load_view(app: &App, mut mode: RefreshMode) -> CatalogView {
         };
         let build = config.active_install().map(|i| i.build_id.as_str());
         let (cat, source_status) = load_with(http.as_ref(), &dirs, &config, build, mode);
-        let safety_warnings =
-            aviary_core::framework_online::catalog_warnings(http.as_ref(), &dirs, &cat);
+        let warnings = aviary_core::framework_online::catalog_warnings(http.as_ref(), &dirs, &cat);
         let current = lock(&app.session);
         let mut published = lock(&app.catalog);
         // Different projects may finish concurrently. Reproject once from disk
@@ -428,7 +428,7 @@ fn load_view(app: &App, mut mode: RefreshMode) -> CatalogView {
             let catalog = Arc::new(cat);
             *published = Some(catalog.clone());
             return CatalogView {
-                safety_warnings,
+                warnings,
                 catalog,
                 source_status,
             };
@@ -2063,6 +2063,7 @@ pub fn run() {
             framework_scan,
             inventory::review_duplicate,
             key_bindings::scan_key_bindings,
+            key_bindings::ignore_binding_scan_file,
             key_bindings::scan_staged_bindings,
             key_bindings::review_key_binding,
             key_bindings::change_binding,
@@ -2136,6 +2137,7 @@ pub fn run() {
             packages,
             download_mod,
             local_import::local_release,
+            local_import::local_project_zip,
             local_import::local_framework,
             stage_download,
             confirm_large_stage,
@@ -2184,7 +2186,7 @@ mod tests {
             RefreshMode::Snapshot,
         );
         let body = serde_json::to_value(CatalogView {
-            safety_warnings: Default::default(),
+            warnings: Default::default(),
             catalog: Arc::new(cat),
             source_status,
         })

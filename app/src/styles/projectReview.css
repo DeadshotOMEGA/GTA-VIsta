@@ -21,7 +21,7 @@
 .review-row,.review-file{justify-content:space-between;padding:5px 0}
 .review-file{padding:6px 0;border-bottom:1px solid var(--border);font-size:12px}
 .review-file b{font-weight:600;color:var(--text-2)}
-.review-file[data-state="verified"] b{color:var(--success)}
+.review-file:is([data-state="verified"],[data-state="disabled"]) b{color:var(--success)}
 .review-file:is([data-state="modified"],[data-state="missing"]) b{color:var(--warning)}
 .review-evidence summary,.review-box summary,.source-link summary{cursor:pointer;color:var(--text-2);font-weight:600;line-height:1.5}
 .review-evidence{background:transparent;padding:7px 11px}
@@ -39,3 +39,6 @@
 .review-box .btn-link{white-space:normal}
 .review-actions .btn-secondary{white-space:normal}
 .review-row>div{min-width:0;overflow-wrap:anywhere}
+
+.review-affected{padding-inline-start:20px;margin:4px 0;overflow-wrap:anywhere}
+.review-disabled code{overflow-wrap:anywhere;min-width:0}

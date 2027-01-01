@@ -405,6 +405,52 @@ fn kb09_changes_after_inventory_and_moved_sources() {
 }
 
 #[test]
+fn skipped_binding_files_can_be_ignored_and_restored_individually() {
+    let w = world();
+    w.put("scripts/invalid.ini", b"\xff");
+    w.put("scripts/other.ini", b"\xff");
+    let ctx = Context::new(&w.session, &w.scan(), "ignore".into()).unwrap();
+    let mut cache = Cache::default();
+    let file = "{scripts}/invalid.ini";
+    let other = "{scripts}/other.ini";
+    let before = keys::scan(&ctx, &mut cache);
+    assert!(!before.complete);
+    assert_eq!(before.warnings["syntax"], 2);
+    assert!(keys::set_scan_ignore(&w.session, &ctx, &before, "{scripts}/", true).is_err());
+    assert!(
+        keys::set_scan_ignore(
+            &w.session,
+            &ctx,
+            &before,
+            "{scripts}/auto_tracker.luau",
+            true
+        )
+        .is_err()
+    );
+    keys::set_scan_ignore(&w.session, &ctx, &before, file, true).unwrap();
+    let after = keys::scan(&ctx, &mut cache);
+    assert!(!after.complete);
+    assert_eq!(after.ignored_files, [file]);
+    assert_eq!(after.warnings["syntax"], 1);
+
+    keys::set_scan_ignore(&w.session, &ctx, &after, other, true).unwrap();
+    let fresh = Context::new(&w.session, &w.scan(), "fresh".into()).unwrap();
+    let complete = keys::scan(&fresh, &mut Cache::default());
+    assert!(complete.complete);
+    assert_eq!(complete.ignored_files, [file, other]);
+    assert_eq!(
+        fs::read(w.exe.join("scripts/invalid.ini")).unwrap(),
+        b"\xff"
+    );
+
+    keys::set_scan_ignore(&w.session, &fresh, &complete, file, false).unwrap();
+    let restored = keys::scan(&fresh, &mut cache);
+    assert!(!restored.complete);
+    assert_eq!(restored.ignored_files, [other]);
+    assert_eq!(restored.warnings["syntax"], 1);
+}
+
+#[test]
 fn kb10_bounds_and_no_xml_expansion() {
     let w = World::new();
     let mut deep = w.exe.clone();

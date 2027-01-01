@@ -74,22 +74,33 @@ export function useBindings(scan: ReturnType<typeof useFrameworks>) {
   const current = scan.data?.install_id === active && !scan.isError ? scan.data : undefined
   const revision = current?.binding_revision
   const queryKey = ['local-bindings', active, revision]
+  const client = useQueryClient()
   const query = useQuery({
     queryKey, queryFn: () => api.scanBindings(active!, revision!),
     enabled: !!active && !!revision, staleTime: Infinity, retry: false, gcTime: 0,
   })
   const data = query.data
   const valid = data && data.install_id === active && data.revision === revision && data.fingerprint === current?.fingerprint
+  const changeIgnored = useMutation({
+    mutationFn: async ({ file, ignore }: { file: string; ignore: boolean }) => {
+      if (!data || !valid) throw new Error('keyBindings.stale')
+      const updated = await api.ignoreBindingScanFile(data.install_id, data.revision, file, ignore)
+      if (updated.install_id !== data.install_id || updated.revision !== data.revision || updated.fingerprint !== data.fingerprint)
+        throw new Error('keyBindings.stale')
+      client.setQueryData(queryKey, updated)
+    },
+  })
   const [history, setHistory] = useState<{
     install: typeof active
     revision?: string
+    scannedAt?: string
     summary: ReturnType<typeof scanIssueSummary>
     repeated: boolean
   }>({ install: active, summary: null, repeated: false })
-  if (valid && history.revision !== data.revision) {
+  if (valid && (history.revision !== data.revision || history.scannedAt !== data.scanned_at)) {
     const summary = data.complete ? null : scanIssueSummary(data)
-    const repeated = !!summary && history.install === active && summary.signature === history.summary?.signature
-    setHistory({ install: active, revision: data.revision, summary, repeated })
+    const repeated = !!summary && history.install === active && history.revision !== data.revision && summary.signature === history.summary?.signature
+    setHistory({ install: active, revision: data.revision, scannedAt: data.scanned_at, summary, repeated })
   } else if (history.install !== active) {
     setHistory({ install: active, summary: null, repeated: false })
   }
@@ -97,7 +108,8 @@ export function useBindings(scan: ReturnType<typeof useFrameworks>) {
     data: valid ? data : undefined, queryKey,
     scanIssueCount: history.summary?.count,
     repeatedScanIssues: history.repeated,
-    busy: scan.isFetching || query.isFetching,
+    changeIgnored: changeIgnored.mutateAsync,
+    busy: scan.isFetching || query.isFetching || changeIgnored.isPending,
     error: scan.isError || query.isError || (!!current && !revision) || (!!data && !valid),
     rescan: () => void scan.refetch({ cancelRefetch: false }),
   }

@@ -16,6 +16,7 @@
   min-width: 0;
 }
 .import-zip button { flex: none; }
+.project-zip-actions { flex-wrap: wrap; }
 .import-zip span { min-width: 0; overflow-wrap: anywhere; }
 .step-wrap button {
   display: inline-flex;

@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { functionKeys, status, selectBindings, filters, suggestions, keyLabel, chordKey, capturedKey, keyboardGroups } from '../src/keyBindings.ts'
+import { functionKeys, scanIssueSummary, status, selectBindings, filters, suggestions, keyLabel, chordKey, capturedKey, keyboardGroups } from '../src/keyBindings.ts'
 
 const action = (key, id, active = true) => ({
   id,
@@ -138,4 +138,16 @@ test('alternate expanded bindings reserve the key in their keyboard group', () =
   assert.deepEqual(select(pageUp, keyboardGroups.navigation).rows, [main])
   assert.equal(select(null, keyboardGroups.navigation).available.includes(pageUp), false)
   assert.deepEqual(select(padOne, keyboardGroups.keypad).rows, [keypad])
+})
+
+test('skip summaries require identified files and distinguish same counts with different issues', () => {
+  const syntax = (path) => ({ reason: 'syntax', scope: 'file', source: '{scripts}', path, count: 1 })
+  const issues = [syntax('bad.ini'), syntax('bad.json')]
+  const summarize = (scan_issues) => scanIssueSummary({ skipped: 2, scan_issues })
+  assert.equal(summarize(issues).count, 2)
+  assert.equal(summarize(issues).signature, summarize([...issues].reverse()).signature)
+  assert.notEqual(summarize(issues).signature, summarize([issues[0], syntax('other.json')]).signature)
+  assert.notEqual(summarize(issues).signature, summarize([issues[0], { ...issues[1], reason: 'changed' }]).signature)
+  assert.equal(summarize(undefined), null)
+  assert.equal(summarize([issues[0], { ...issues[1], scope: 'scan', source: null, path: null }]), null)
 })

@@ -94,6 +94,28 @@ export interface BindingGroup {
   reason: string
   reviewed: boolean
 }
+export interface BindingScanIssue {
+  reason: string
+  scope: 'file' | 'folder' | 'entry' | 'scan'
+  source: string | null
+  path: string | null
+  count: number
+}
+
+export function scanIssueSummary(report: Pick<BindingReport, 'scan_issues' | 'skipped'>) {
+  const issues = report.scan_issues ?? []
+  const identified = issues.length > 0
+    && issues.every((issue) => issue.scope === 'file' && issue.source && issue.path)
+    && issues.reduce((count, issue) => count + issue.count, 0) === report.skipped
+  if (!identified) return null
+  const files = new Set(issues.map(({ source, path }) => JSON.stringify([source, path])))
+  return {
+    count: files.size,
+    signature: JSON.stringify(issues.map(({ scope, source, path, reason, count }) =>
+      JSON.stringify([scope, source, path, reason, count])).sort()),
+  }
+}
+
 export interface BindingReport {
   workspace?: Workspace
   install_id: string
@@ -102,6 +124,7 @@ export interface BindingReport {
   scanned_at: string
   complete: boolean
   warnings: Record<string, number>
+  scan_issues?: BindingScanIssue[]
   checked: number
   skipped: number
   visited: number

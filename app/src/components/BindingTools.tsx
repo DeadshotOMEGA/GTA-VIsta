@@ -650,7 +650,13 @@ function Person({ r, entry, a, defer }: { r: Report; entry: RecordEntry; a: Assi
     </div>
   )
 }
-function Editor({ r, a, backup, children }: { r: Report; a: Assignment; backup?: Change; children?: ReactNode }) {
+function Editor({ r, a, backup, children, scanIssueLink }: {
+  r: Report
+  a: Assignment
+  backup?: Change
+  children?: ReactNode
+  scanIssueLink?: ReactNode
+}) {
   const w = useW()
   const { t } = useTranslation()
   const task = useWork(r)
@@ -779,7 +785,12 @@ function Editor({ r, a, backup, children }: { r: Report; a: Assignment; backup?:
         </button>
       )}
       {locked && <small className="kb-warning">{t('bindings.tracking')}</small>}
-      {!r.complete && <small>{t('bindings.partial')}</small>}
+      {!r.complete && (
+        <div className="kb-scan-help">
+          <small>{t('bindings.editPaused')}</small>
+          {scanIssueLink}
+        </div>
+      )}
       {task.error}
       {p && pending && (
         <Dialog
@@ -860,11 +871,13 @@ export function BindingTools({
   a,
   children,
   defer,
+  scanIssueLink,
 }: {
   r: Report
   a: Assignment
   children: ReactNode
   defer: () => void
+  scanIssueLink: ReactNode
 }) {
   const w = useW()
   if (!r.workspace) return <>{children}</>
@@ -877,7 +890,7 @@ export function BindingTools({
       })}
       {a.project && <SearchButton r={r} project={a.project} />}
       {a.edit ? (
-        <Editor key={a.id + r.workspace.stamp} r={r} a={a}>
+        <Editor key={a.id + r.workspace.stamp} r={r} a={a} scanIssueLink={scanIssueLink}>
           {children}
         </Editor>
       ) : (

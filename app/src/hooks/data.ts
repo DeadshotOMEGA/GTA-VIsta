@@ -1,6 +1,7 @@
 import { useIsFetching, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { useCallback, useMemo } from 'react'
+import { useCallback, useMemo, useState } from 'react'
 import { withDiagnostics } from '../diagnostics'
+import { scanIssueSummary } from '../keyBindings'
 import { isNewerRelease } from '../releases'
 import { api, latestVersion, type Catalog, type CatalogMod, type Installed, type Fit, type ModEntry } from '../api'
 
@@ -79,8 +80,23 @@ export function useBindings(scan: ReturnType<typeof useFrameworks>) {
   })
   const data = query.data
   const valid = data && data.install_id === active && data.revision === revision && data.fingerprint === current?.fingerprint
+  const [history, setHistory] = useState<{
+    install: typeof active
+    revision?: string
+    summary: ReturnType<typeof scanIssueSummary>
+    repeated: boolean
+  }>({ install: active, summary: null, repeated: false })
+  if (valid && history.revision !== data.revision) {
+    const summary = data.complete ? null : scanIssueSummary(data)
+    const repeated = !!summary && history.install === active && summary.signature === history.summary?.signature
+    setHistory({ install: active, revision: data.revision, summary, repeated })
+  } else if (history.install !== active) {
+    setHistory({ install: active, summary: null, repeated: false })
+  }
   return {
     data: valid ? data : undefined, queryKey,
+    scanIssueCount: history.summary?.count,
+    repeatedScanIssues: history.repeated,
     busy: scan.isFetching || query.isFetching,
     error: scan.isError || query.isError || (!!current && !revision) || (!!data && !valid),
     rescan: () => void scan.refetch({ cancelRefetch: false }),

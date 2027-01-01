@@ -6,6 +6,7 @@ export const keyPages = [
   'Drawer',
   'Reviewed',
   'Partial',
+  'Partial-Legacy',
   'Narrow-NL',
   'Filters',
   'Switch',
@@ -171,10 +172,14 @@ export function keyFixture({ page, examples, find, all, enterText, boot }) {
   }
   if (page === 'Keys-NoActions') editable.project = null
   let scans = 0
+  let partialAttempt = 0
   let last
   const report = (id, rev) => {
     const second = id !== 'example'
-    const partial = page === 'Keys-Partial'
+    const partial = page === 'Keys-Partial-Legacy' || (page === 'Keys-Partial' && partialAttempt < 3)
+    const paths = partialAttempt === 2
+      ? ['menu.ini', 'keys.json', 'overlay.toml', 'new.cfg']
+      : ['menu.ini', 'keys.json', 'overlay.toml', 'controls.cfg']
     return {
       workspace,
       install_id: id,
@@ -182,8 +187,11 @@ export function keyFixture({ page, examples, find, all, enterText, boot }) {
       fingerprint: id,
       scanned_at: '2026-12-21T18:42:31Z',
       complete: !partial,
-      warnings: partial ? { access: 1, size: 1 } : {},
-      skipped: partial ? 2 : 0,
+      warnings: partial ? { syntax: 4 } : {},
+      scan_issues: page === 'Keys-Partial-Legacy' ? undefined : partial
+        ? paths.map((path) => ({ reason: 'syntax', scope: 'file', source: '{scripts}', path, count: 1 }))
+        : [],
+      skipped: partial ? 4 : 0,
       visited: 316,
       checked: 52,
       bytes: 329458,
@@ -469,12 +477,64 @@ export function keyFixture({ page, examples, find, all, enterText, boot }) {
         check(scans === 2, 'Retry count')
         return
       }
+      if (page === 'Keys-Partial-Legacy') {
+        const banner = find('.kb-scan-banner')
+        check(banner?.innerText.includes('Scan incomplete'), 'Missing fallback headline')
+        await click(banner.querySelector('button'))
+        check(find('dialog[open]')?.innerText.includes('Unsupported text or invalid format (4)'), 'Missing aggregate issues')
+        return
+      }
       if (page === 'Keys-Partial') {
+        const banner = () => find('.kb-scan-banner')
         check(
-          label('Available').disabled && find('.kb-page [role=alert]') && key(1).dataset.tone === 'incomplete',
-          'Partial scan suggested keys',
+          label('Available').disabled && banner()?.innerText.includes("4 files couldn't be checked")
+            && key(1).dataset.tone === 'incomplete' && rows().length > 0,
+          'Partial scan should show bindings and withhold suggestions',
         )
-        await click(find('.kb-coverage summary'))
+        const opener = banner().querySelector('button')
+        await click(opener)
+        const details = find('dialog[open]')
+        check(details?.innerText.includes('{scripts}/controls.cfg'), 'Missing skipped file')
+        check(details.innerText.includes('Needs verification') && details.innerText.includes('{scripts}/dynamic.luau'), 'Missing dynamic input section')
+        check(details.contains(document.activeElement), 'Scan issues did not receive keyboard focus')
+        await click(label('Close'))
+        check(document.activeElement === opener, 'Scan issues did not restore focus')
+        if (location.search.includes('still')) return
+        await click(label('Export bindings'))
+        check(find('dialog[open] select'), 'Export is unavailable during a partial scan')
+        await click(label('Save as…'))
+        check(last?.format === 'html', 'Export failed during partial scan')
+        await click(key(4))
+        await click(rows()[0])
+        check(label('Preview change')?.disabled, 'Configuration edit is available during partial scan')
+        check(find('.kb-detail').innerText.includes('before it can change this binding'), 'Missing edit explanation')
+        await click(find('.kb-detail .kb-scan-help button'))
+        check(find('dialog[open] .kb-scan-details'), 'Editor could not open scan issues')
+        await click(label('Close'))
+        await click(find('.drawer-close'))
+        await click(key(10))
+        await click(rows()[0])
+        check(find('.kb-review button')?.disabled, 'Conflict review is available during partial scan')
+        check(find('.kb-detail').innerText.includes('before it can save a conflict review'), 'Missing review explanation')
+        await click(all('.kb-detail button').find((button) => button.textContent === 'Show scan issues'))
+        check(find('dialog[open] .kb-scan-details'), 'Review could not open scan issues')
+        await click(label('Close'))
+        await click(find('.drawer-close'))
+        await click(key(8))
+        await click(label('Add Binding · F8'))
+        enterText('.kb-tools input[placeholder="Open menu"]', 'Radar')
+        await wait()
+        await click(label('Save binding'))
+        check(last.op === 'observe' && last.chord === 'F8', 'Observation blocked during partial scan')
+        partialAttempt++
+        await click(label('Scan again'))
+        check(banner()?.innerText.includes('The same 4 files are still skipped'), 'Repeated issues were not identified')
+        partialAttempt++
+        await click(label('Scan again'))
+        check(banner()?.innerText.includes("4 files couldn't be checked"), 'Different files were called the same')
+        partialAttempt++
+        await click(label('Scan again'))
+        check(!banner() && !label('Available').disabled, 'Complete scan did not restore suggestions')
         return
       }
       if (page === 'Keys-Overview') {

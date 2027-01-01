@@ -88,11 +88,20 @@ pub struct Report {
     pub bytes: u64,
     pub reused: usize,
     pub warnings: BTreeMap<&'static str, usize>,
+    pub scan_issues: Vec<ScanIssue>,
     pub unknown: Vec<String>,
     pub uncertain: Vec<String>,
     pub actions: Vec<Action>,
     pub groups: Vec<Group>,
     pub unresolved: usize,
+}
+#[derive(Clone, Serialize, PartialEq, Eq, PartialOrd, Ord)]
+pub struct ScanIssue {
+    pub reason: &'static str,
+    pub scope: &'static str,
+    pub source: Option<String>,
+    pub path: Option<String>,
+    pub count: usize,
 }
 #[derive(Clone, Serialize)]
 pub struct Action {
@@ -374,10 +383,21 @@ struct Scan<'a> {
     covered: BTreeSet<String>,
 }
 impl Scan<'_> {
-    fn gap(&mut self, reason: &'static str) {
+    fn gap(&mut self, reason: &'static str, scope: &'static str, token: Option<&str>) {
         self.report.complete = false;
         self.report.skipped += 1;
         *self.report.warnings.entry(reason).or_default() += 1;
+        let (source, path) = token.map_or((None, None), |token| {
+            let (source, path) = token.split_once('/').unwrap_or((token, ""));
+            (Some(source), (!path.is_empty()).then_some(path))
+        });
+        self.report.scan_issues.push(ScanIssue {
+            reason,
+            scope,
+            source: source.map(str::to_owned),
+            path: path.map(str::to_owned),
+            count: 1,
+        });
     }
     fn claim(&mut self, o: &Owner, f: &Fact, token: &str, hash: &str) {
         let binding = if f.source == "setting" {
@@ -391,7 +411,7 @@ impl Scan<'_> {
         let active = f.active && o.active;
         let id = digest((&o.path, &f.name, &label, f.context, active));
         if self.claims.len() >= ACTIONS && !self.claims.contains_key(&id) {
-            self.gap("limit");
+            self.gap("limit", "scan", None);
             return;
         }
         let reason = if !active {
@@ -491,7 +511,7 @@ impl Scan<'_> {
     }
     fn walk(&mut self, dir: &Path, token: &str, loader: &'static str, depth: usize) {
         if depth > 24 {
-            self.gap("limit");
+            self.gap("limit", "folder", Some(token));
             return;
         }
         if depth == 0
@@ -501,7 +521,7 @@ impl Scan<'_> {
                     .components()
                     .any(|p| matches!(p, std::path::Component::ParentDir)))
         {
-            self.gap("access");
+            self.gap("access", "folder", Some(token));
             return;
         }
         let k = lower(dir);
@@ -516,12 +536,12 @@ impl Scan<'_> {
             Ok(false) if depth == 0 && token != "{runner}" && !self.staged => return,
             Ok(true) => (),
             _ => {
-                self.gap("access");
+                self.gap("access", "folder", Some(token));
                 return;
             }
         }
         let Ok(key) = crate::ownership::path_key(dir) else {
-            self.gap("access");
+            self.gap("access", "folder", Some(token));
             return;
         };
         let key = lower(&key);
@@ -534,7 +554,7 @@ impl Scan<'_> {
             return;
         }
         let Ok(entries) = fs::read_dir(dir) else {
-            self.gap("access");
+            self.gap("access", "folder", Some(token));
             return;
         };
         for entry in entries {
@@ -542,12 +562,12 @@ impl Scan<'_> {
                 || self.report.bytes >= TOTAL
                 || self.claims.len() >= ACTIONS
             {
-                self.gap("limit");
+                self.gap("limit", "scan", None);
                 return;
             }
             self.report.visited += 1;
             let Ok(entry) = entry else {
-                self.gap("access");
+                self.gap("access", "folder", Some(token));
                 continue;
             };
             let name = entry.file_name().to_string_lossy().to_string();
@@ -558,15 +578,16 @@ impl Scan<'_> {
                 continue;
             }
             let path = entry.path();
+            let entry_token = format!("{token}/{name}");
             let Ok(meta) = entry.metadata() else {
-                self.gap("access");
+                self.gap("access", "entry", Some(&entry_token));
                 continue;
             };
             if linked(&meta) {
-                self.gap("link");
+                self.gap("link", "entry", Some(&entry_token));
                 continue;
             }
-            let token = format!("{token}/{name}");
+            let token = entry_token;
             if meta.is_dir() {
                 let loader = if lower_name == "shvi" { "shvi" } else { loader };
                 self.walk(&path, &token, loader, depth + 1);
@@ -585,7 +606,11 @@ impl Scan<'_> {
                     && matches!(stem, "controls" | "hotkeys" | "readme"))
                 {
                     if meta.len() > FILE || meta.len() > TOTAL - self.report.bytes {
-                        self.gap("size");
+                        if meta.len() > FILE {
+                            self.gap("size", "file", Some(&token));
+                        } else {
+                            self.gap("size", "scan", None);
+                        }
                         continue;
                     }
                     self.file(&path, &meta, &token, loader);
@@ -602,7 +627,7 @@ impl Scan<'_> {
             .trim_end_matches(".disabled");
         let (stem, ext) = base.rsplit_once('.').unwrap();
         if path.parent().map(directory) != Some(Ok(true)) {
-            self.gap("access");
+            self.gap("access", "file", Some(token));
             return;
         }
         let mut options = fs::OpenOptions::new();
@@ -613,14 +638,14 @@ impl Scan<'_> {
             options.custom_flags(0x00200000); // FILE_FLAG_OPEN_REPARSE_POINT
         }
         let Ok(mut file) = options.open(path) else {
-            self.gap("access");
+            self.gap("access", "file", Some(token));
             return;
         };
         if !file
             .metadata()
             .is_ok_and(|m| !linked(&m) && m.is_file() && m.len() == meta.len())
         {
-            self.gap("changed");
+            self.gap("changed", "file", Some(token));
             return;
         }
         let mut buf = vec![];
@@ -634,7 +659,7 @@ impl Scan<'_> {
                 !linked(&m) && m.len() == meta.len() && m.modified().ok() == meta.modified().ok()
             })
         {
-            self.gap("changed");
+            self.gap("changed", "file", Some(token));
             return;
         }
         let hash = sha256_bytes(&buf);
@@ -650,7 +675,7 @@ impl Scan<'_> {
             {
                 Ok(p) => Arc::new(p),
                 Err(_) => {
-                    self.gap("syntax");
+                    self.gap("syntax", "file", Some(token));
                     return;
                 }
             }
@@ -663,7 +688,7 @@ impl Scan<'_> {
             .and_then(|o| o.file_digest.as_deref())
             .is_some_and(|d| d != hash)
         {
-            self.gap("changed");
+            self.gap("changed", "file", Some(token));
             return;
         }
         self.next.0.insert(id, (hash.clone(), parsed.clone()));
@@ -796,6 +821,7 @@ fn scan_scope(ctx: &Context, cache: &mut Cache, staged: bool) -> Report {
         bytes: 0,
         reused: 0,
         warnings: BTreeMap::new(),
+        scan_issues: vec![],
         actions: vec![],
         groups: vec![],
         unresolved: 0,
@@ -828,7 +854,7 @@ fn scan_scope(ctx: &Context, cache: &mut Cache, staged: bool) -> Report {
         covered: BTreeSet::new(),
     };
     if ctx.inventory_gap {
-        s.gap("inventory")
+        s.gap("inventory", "scan", None)
     }
     for (path, token, loader) in &ctx.roots {
         s.walk(path, token, loader, 0)
@@ -879,6 +905,22 @@ fn scan_scope(ctx: &Context, cache: &mut Cache, staged: bool) -> Report {
     if !staged {
         review::classify(&mut s.report, &ctx.root_hash);
     }
+    s.report.scan_issues.sort();
+    s.report.scan_issues.dedup_by(|issue, previous| {
+        if (issue.reason, issue.scope, &issue.source, &issue.path)
+            == (
+                previous.reason,
+                previous.scope,
+                &previous.source,
+                &previous.path,
+            )
+        {
+            previous.count += issue.count;
+            true
+        } else {
+            false
+        }
+    });
     let Scan { next, report, .. } = s;
     *cache = next;
     report

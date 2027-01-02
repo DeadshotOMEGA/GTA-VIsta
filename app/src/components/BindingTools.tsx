@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useQueryClient } from '@tanstack/react-query'
-import { BookOpen, Download, History, Keyboard, Plus, Search } from 'lucide-react'
+import { BookOpen, Download, FileSearch, History, Keyboard, Plus, Search } from 'lucide-react'
 import { api, toUiError } from '../api'
 import { keys, useBindings, useFrameworks, useBoot, useRepositories } from '../hooks/data'
 import { canonicalProject } from '../manage'
@@ -18,6 +18,7 @@ import {
   type Assignment,
   type BindingReport,
   type Change,
+  type ConfigInspection,
   type Proposal,
   type RecordEntry,
   type SearchResult,
@@ -188,12 +189,16 @@ function Form({
   entry,
   initial,
   owner,
+  inspection,
+  plugins = false,
   close,
 }: {
   r: Report
   entry?: RecordEntry
   initial?: string
   owner?: string
+  inspection?: ConfigInspection
+  plugins?: boolean
   close: () => void
 }) {
   const w = useW()
@@ -201,6 +206,10 @@ function Form({
   const task = useWork(r)
   const [filter, search] = useState('')
   const [source, choose] = useState(entry?.owner ?? owner ?? '')
+  const [custom, setCustom] = useState(entry?.owner ? '' : entry?.label ?? '')
+  const [config, setConfig] = useState(inspection)
+  const [browse, setBrowse] = useState(plugins || !!inspection)
+  const [query, setQuery] = useState('')
   const [name, rename] = useState(entry?.name ?? '')
   const [context, setContext] = useState(entry?.context ?? 'unknown')
   const [notes, note] = useState(entry?.notes ?? '')
@@ -219,6 +228,18 @@ function Form({
       (a.project === source || a.owner_path === source || a.evidence.some((e) => e.path === source)),
   )
   const existing = owners.some((o) => o.id === source)
+  const inspect = () => task.run(async () => {
+    const result = await api.inspectBindingConfig(r)
+    if (result) {
+      setConfig(result)
+      setQuery('')
+      setBrowse(true)
+    }
+  })
+  const choices = config
+    ? config.rows.map(([field, chord]) => ({ field, chord, file: config.file, owner: config.owner }))
+    : (r.hints ?? []).map((h) => ({ ...h, field: h.kind === 'query' ? w('Key check', 'Toetscontrole') : w('Plugin prompt', 'Pluginmelding') }))
+  const visible = choices.filter((c) => [c.field, c.chord, c.file].join(' ').toLowerCase().includes(query.toLowerCase().trim()))
   return (
     <Side
       title={entry ? w('Edit observation', 'Waarneming bewerken') : w('Add Binding', 'Toets toevoegen')}
@@ -230,6 +251,49 @@ function Form({
           'Leg vast wat er in dit spel gebeurde. Modinstellingen blijven ongewijzigd.',
         )}
       </p>
+      {!entry && (
+        <section className="kb-tools">
+          <div className="kb-line">
+            <button type="button" className="btn-secondary" disabled={task.busy} onClick={inspect}>
+              <FileSearch size={15} />{w('Inspect config', 'Configuratie bekijken')}
+            </button>
+            {(config || plugins) && <button className="btn-link" onClick={() => setBrowse(!browse)}>
+              {browse ? w('Hide results', 'Resultaten verbergen') : w('Show results', 'Resultaten tonen')}
+            </button>}
+          </div>
+          {browse && <>
+            <strong>{config?.file ?? w('Plugin hints', 'Pluginhints')}</strong>
+            <small>{config
+              ? w('Choose a keyboard field to fill in the form. Verify the action before saving.', 'Kies een toetsenbordveld en controleer de actie voor het opslaan.')
+              : w('These DLL and ASI clues may be incidental. Only save shortcuts you have verified.', 'Deze DLL- en ASI-hints kunnen toevallig zijn. Bewaar alleen gecontroleerde sneltoetsen.')}</small>
+            {choices.length > 0 && <input type="search" aria-label={w('Filter results', 'Resultaten filteren')}
+              placeholder={w('Filter by name or key', 'Filter op naam of toets')} value={query} onChange={(e) => setQuery(e.target.value)} />}
+            <div className="kb-discovery">
+              {!visible.length && <small role="status">{w('No matching keyboard fields. You can still enter the binding below.', 'Geen passende toetsenbordvelden. Voer de toets hieronder zelf in.')}</small>}
+              {visible.slice(0, 100).map((row, index) => (
+                <button type="button" className="kb-peer" key={index} onClick={() => {
+                  const id = owner || row.owner || ''
+                  choose(id)
+                  setCustom(id ? '' : row.file.replace(/\.[^.]+$/, '').slice(0, 80))
+                  setKey(row.chord)
+                  const field = row.field.split('.').at(-1) ?? row.field
+                  const matches = r.actions.filter((a) => a.stable && a.loader !== 'manual' && a.chord === row.chord
+                    && (a.project === id || a.owner_path === id)
+                    && a.evidence.some((e) => e.path.toLowerCase().endsWith('/' + row.file.toLowerCase()) && e.selector.toLowerCase() === row.field.toLowerCase()))
+                  const hit = matches.length === 1 ? matches[0] : undefined
+                  match(hit?.stable ?? '')
+                  rename(hit?.name ?? (config ? field.replace(/[_-]+/g, ' ') : ''))
+                  note((row.file + ' · ' + row.field).slice(0, 512))
+                  setBrowse(false)
+                }}>
+                  <span>{!config && <strong>{row.file} · </strong>}{row.field}</span><kbd>{row.chord}</kbd>
+                </button>
+              ))}
+              {visible.length > 100 && <small>{w('Showing 100 results. Filter to narrow the list.', '100 resultaten zichtbaar. Verfijn het filter.')}</small>}
+            </div>
+          </>}
+        </section>
+      )}
       <label>
         {t('bindings.project')}
         <input
@@ -260,7 +324,10 @@ function Form({
           </option>
         ))}
       </select>
-      <KeyPicker value={key} change={setKey} modifiers />
+      {!source && <label>{w('Mod name (optional)', 'Modnaam (optioneel)')}
+        <input maxLength={80} value={custom} onChange={(e) => setCustom(e.target.value)} />
+      </label>}
+      <KeyPicker key={keyGroup(chordKey(key) ?? 1)} value={key} change={setKey} modifiers />
       {candidates.length > 0 && (
         <label>
           {w('Match an existing action', 'Koppel een bestaande actie')}
@@ -318,7 +385,7 @@ function Form({
         disabled={!name.trim() || !key || task.busy || (!!source && !existing)}
         onClick={() =>
           task.change(
-            { op: 'observe', id: entry?.id, owner: source, chord: key, context, notes, name, target: target || null },
+            { op: 'observe', id: entry?.id, owner: source, label: source ? '' : custom.trim(), chord: key, context, notes, name, target: target || null },
             close,
           )
         }
@@ -995,6 +1062,7 @@ export function PageTools({
   const w = useW()
   const [exporting, toggle] = useState(false)
   const [searching, find] = useState(false)
+  const [discovery, showDiscovery] = useState<ConfigInspection | 'plugins' | null>(null)
   const [repo, pick] = useState('')
   const [format, choose] = useState('html')
   const [current, view] = useState(false)
@@ -1006,7 +1074,16 @@ export function PageTools({
   const count = missing.length + r.actions.filter((a) => a.issue).length
   return (
     <div className="kb-tools kb-page-tools">
+      {discovery && <Form r={r} inspection={discovery === 'plugins' ? undefined : discovery} plugins={discovery === 'plugins'} close={() => showDiscovery(null)} />}
+      {!exporting && task.error}
       <div className="kb-line">
+        <button className="btn-secondary" disabled={!stamp || task.busy}
+          onClick={() => task.run(async () => showDiscovery(await api.inspectBindingConfig(r)))}>
+          <FileSearch size={15} />{w('Inspect config', 'Configuratie bekijken')}
+        </button>
+        {!!r.hints?.length && <button className="btn-secondary" disabled={!stamp} onClick={() => showDiscovery('plugins')}>
+          {w('Plugin hints', 'Pluginhints')} · {r.hints.length}
+        </button>}
         <button
           className="btn-secondary"
           disabled={!stamp}

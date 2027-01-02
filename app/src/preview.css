@@ -26,7 +26,7 @@
 .drawer-toolbar strong { margin-right: auto }
 .project-drawer .mod-page { margin: auto; max-width: 1024px; padding: 16px; display: grid; gap: 16px; grid-template-columns: minmax(0,1fr) }
 .project-drawer .mod-head, .project-drawer .mod-columns, .project-drawer .mod-columns > div { display: grid; margin: 0; padding: 0; grid-template-columns: minmax(0,1fr); gap: 12px }
-.project-drawer .mod-banner { height: auto; aspect-ratio: 2.15; margin: 0; border-radius: 12px; overflow: hidden }
+.project-drawer .mod-banner { margin: 0; border-radius: 12px; overflow: hidden }
 .project-drawer .mod-banner > * { height:100%; width:100%; object-fit:cover }
 .project-drawer .mod-banner::after { display:none }
 .project-drawer .mod-banner .art-glyph { display:block }

@@ -1,9 +1,12 @@
 //! Scanning stays local. Only explicit workspace commands can save a setting or request a README.
+mod discovery;
 mod editor;
+pub use discovery::{Inspection, inspect_config};
 mod export;
 mod handbook;
 mod keyboard;
 mod lootgoblin;
+mod native;
 mod scan_ignore;
 mod workspace;
 pub use export::{Export, render};
@@ -77,6 +80,7 @@ const ACTIONS: usize = 4096;
 
 #[derive(Clone, Serialize)]
 pub struct Report {
+    pub hints: Vec<native::Hint>,
     pub workspace: workspace::Desk,
     pub install_id: String,
     pub fingerprint: String,
@@ -176,10 +180,12 @@ pub struct Context {
     inventory_gap: bool,
     lootgoblin: std::result::Result<Option<crate::applications::BindingCopy>, ()>,
     owners: BTreeMap<String, Owner>,
+    plugins: Vec<PathBuf>,
     siblings: BTreeMap<String, Vec<String>>,
     runner: Owner,
     vise: Option<String>,
     vodka: bool,
+    lmb: bool,
     root_hash: String,
     ignore_path: Option<PathBuf>,
 }
@@ -251,6 +257,12 @@ impl Context {
                 loader: file.loader,
                 active: file.enabled
                     && (file.eligible
+                        || (install.build_id == "larp-more-better"
+                            && l.vise_vicehook
+                            && l.native_enabled
+                            && file.loader == "vicehook"
+                            && file.role == "plugin"
+                            && file.location.parent() == Some(l.mods.as_path()))
                         || (special && l.vise && file.role != "support" && file.loader == "vise")),
                 system: special || matches!(file.role, "framework" | "runtime"),
                 file_digest: file.sha256.clone(),
@@ -300,7 +312,16 @@ impl Context {
             label: r.runner.clone(),
             path: "{runner}".into(),
             project: None,
-            version: r.runner_version.clone(),
+            version: r.runner_version.clone().or_else(|| {
+                if install.build_id != "larp-more-better" {
+                    return None;
+                }
+                let data = workspace::regular(&r.runner_dir.join("BUILD.txt"), 16384).ok()??;
+                let text = std::str::from_utf8(&data).ok()?;
+                let v = text.lines().find_map(|s| s.strip_prefix("version="))?;
+                text.starts_with(&format!("LarpMoreBetter {v} "))
+                    .then(|| v.to_owned())
+            }),
             loader: "runner",
             system: true,
             active: true,
@@ -318,10 +339,17 @@ impl Context {
             lootgoblin: crate::applications::binding_copy(s, &r.install_id, lootgoblin::PROJECT)
                 .map_err(|_| ()),
             owners,
+            plugins: inv
+                .files
+                .iter()
+                .filter(|f| f.enabled && f.role == "plugin")
+                .map(|f| f.location.clone())
+                .collect(),
             siblings,
             runner,
             vise,
             vodka: install.build_id == "vodka",
+            lmb: install.build_id == "larp-more-better",
             root_hash,
             ignore_path: workspace::home(s, &r.install_id)
                 .ok()
@@ -361,12 +389,17 @@ impl Context {
             let first = items.next()?;
             items.next().is_none().then_some(first)
         };
-        lookup(parent, stem).or_else(|| {
-            lookup(
-                parent.parent()?,
-                &parent.file_name()?.to_string_lossy().to_lowercase(),
-            )
-        })
+        lookup(parent, stem)
+            .or_else(|| {
+                stem.strip_suffix("-keys")
+                    .and_then(|base| lookup(parent, base))
+            })
+            .or_else(|| {
+                lookup(
+                    parent.parent()?,
+                    &parent.file_name()?.to_string_lossy().to_lowercase(),
+                )
+            })
     }
 }
 fn stale() -> crate::Error {
@@ -486,6 +519,15 @@ impl Scan<'_> {
     }
     fn defaults(&mut self) {
         let c = self.ctx;
+        if c.lmb && version(&c.runner.version) == "0.8.1" {
+            for (name, key) in [
+                ("perspective", "F7"),
+                ("performance", "F9"),
+                ("settings", "F10"),
+            ] {
+                self.builtin(&c.runner, name, key, "global");
+            }
+        }
         if c.vodka && version(&c.runner.version) == "0.8.1" {
             for (name, key) in [
                 ("foot", "F5"),
@@ -608,6 +650,9 @@ impl Scan<'_> {
                 let Some((stem, ext)) = base.rsplit_once('.') else {
                     continue;
                 };
+                if base.ends_with(".theone.ini") {
+                    continue;
+                }
                 if matches!(
                     ext,
                     "ini" | "cfg" | "json" | "xml" | "toml" | "lua" | "luau"
@@ -732,16 +777,53 @@ impl Scan<'_> {
             hash: hash.clone(),
         };
         let o = owner.unwrap_or(&loose);
+        if self.ctx.lmb
+            && base == lower_name
+            && o.label.eq_ignore_ascii_case("kerosene.asi")
+            && parsed.overrides.iter().any(|s| s == "keroseneAuto")
+        {
+            let f = Fact::new("openMenu", "F4", "menu_key=auto", "guide");
+            self.claim(o, &f, token, &hash);
+        }
         for skip in parsed.overrides.iter().filter(|_| lower_name == base) {
             self.overrides.insert((o.path.clone(), skip.clone()));
         }
         for fact in &parsed.facts {
             let mut f = fact.clone();
+            if base == "settings.json"
+                && f.selector.ends_with("menu_vk")
+                && path
+                    .parent()
+                    .and_then(Path::file_name)
+                    .is_some_and(|p| p.eq_ignore_ascii_case("AgiisEuphoria"))
+                && ctx
+                    .owners
+                    .values()
+                    .any(|o| o.label.eq_ignore_ascii_case("agiis_euphoria.luau") && o.active)
+            {
+                // The Luau edition reads VISE storage, not the old native mod's file.
+                continue;
+            }
             if lower_name != base {
                 f.active = false
             }
             if f.name == "viseMenu" && owner.is_some() && version(&ctx.vise) == "0.9.7" {
                 f.default = Some("Insert / F4".into())
+            }
+            if f.name == "mfgMenu"
+                && self.ctx.lmb
+                && path.parent().is_some_and(|dir| {
+                    directory(&dir.join("mfg")) == Ok(true)
+                        && dir
+                            .join("mfg/MFGUnlocker.dll")
+                            .symlink_metadata()
+                            .is_ok_and(|m| m.is_file() && !linked(&m))
+                })
+            {
+                let mut mfg = loose.clone();
+                mfg.label = "MFG Unlocker".into();
+                self.claim(&mfg, &f, token, &hash);
+                continue;
             }
             if owner.is_none() && !self.staged && f.source != "guide" && f.name != "hudMenu" {
                 f.confidence = "uncertain";
@@ -829,6 +911,7 @@ fn scan_scope(ctx: &Context, cache: &mut Cache, staged: bool) -> Report {
         scan_ignore::active(ctx).unwrap_or_default()
     };
     let report = Report {
+        hints: vec![],
         workspace: workspace::Desk::default(),
         install_id: ctx.id.clone(),
         fingerprint: ctx.stamp.clone(),
@@ -882,8 +965,10 @@ fn scan_scope(ctx: &Context, cache: &mut Cache, staged: bool) -> Report {
         s.walk(path, token, loader, 0)
     }
     if !staged {
+        discovery::scan(&mut s);
         s.defaults();
         lootgoblin::scan(&mut s);
+        native::scan(&mut s);
     }
     for mut a in s.claims.into_values() {
         if a.name == "hudMenu"

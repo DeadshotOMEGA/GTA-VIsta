@@ -1,6 +1,12 @@
 # GTA VIsta
 
-GTA VIsta is an independent Windows mod manager based on [aVIary](https://github.com/CrumbleCode/aVIary). Preview 33 runs on Windows x64. Starting with 0.1.1-preview.31 the desktop interface and installer use English only. Its installer is for local testing and automatic application updates are disabled.
+GTA VIsta is an independent Windows x64 mod manager based on [aVIary](https://github.com/CrumbleCode/aVIary). Choose the installer or portable ZIP from the [latest release](https://github.com/DeadshotOMEGA/GTA-VIsta/releases/latest). Automatic application updates are disabled.
+
+## Keyboard discovery in 0.2.4
+
+For missing keyboard shortcuts, [inspect a configuration file, review plugin hints or record an observation](docs/keyboard-discovery.md). VIsta keeps these checks local. The scanner recognizes more Lua and Luau shortcuts and filters out controller and mouse settings.
+
+Custom covers now use a 16:9 frame. VIsta also recognizes the portable installation method saved with a project or file.
 
 ## [Keyboard groups and linked LootGoblin settings in Preview 33](docs/preview-33.md)
 
@@ -113,7 +119,7 @@ Copy an image, open the project in Mod Library and choose **Paste image**. If au
 
 - **Fill** covers the card. Drag or use the arrow keys to position the image and adjust the zoom.
 - **Fit** keeps the whole image visible with a softened background.
-- **Save image** stores the [preview](https://github.com/DeadshotOMEGA/GTA-VIsta/blob/49d26447e87db59f2539a428a1202c423e60d4eb/docs/preview-19-crop.png) as a 1075 × 500 JPEG. **Reset image** restores the original cover or letter. **Rename → Reset name** restores the catalog name independently.
+- **Save image** stores the preview as a 1280 × 720 JPEG. Existing 1075 × 500 covers still work. **Reset image** restores the original cover or letter. **Rename → Reset name** restores the catalog name independently.
 
 The display name and finished cover stay on this PC under `%LOCALAPPDATA%\GTAVista\appearance` (or the configured VIsta home). They follow the catalog key across refreshes and versions. VIsta leaves repository links, filenames, staging folders and installation records alone. The screenshots use example data.
 

@@ -1,3 +1,12 @@
+.kb-discovery {
+  max-height: min(32vh, 300px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 2px;
+}
+.kb-discovery kbd {
+  flex-shrink: 0;
+}
 .kb-tools {
   display: grid;
   gap: 14px;

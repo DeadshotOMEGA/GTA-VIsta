@@ -435,6 +435,8 @@ export const api = {
     if (scan.fingerprint) fingerprints.set(installId, scan.fingerprint)
     return scan
   }),
+  inspectBindingConfig: (r: BindingReport) =>
+    invoke<import('./keyBindings').ConfigInspection | null>('inspect_binding_config', { installId: r.install_id, revision: r.revision }),
   changeBinding: (r: BindingReport, request: object) =>
     invoke<import('./keyBindings').Proposal|null>('change_binding',{installId:r.install_id,revision:r.revision,stamp:r.workspace?.stamp,request}),
   bindingReadme: (project:string,clue:string,refresh:boolean,installId?:string|null) =>

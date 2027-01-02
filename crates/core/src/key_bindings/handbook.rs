@@ -277,6 +277,13 @@ fn extract(project: &str, doc: &Document, clue: &str) -> Results {
             unique(&mut result.alternatives, line.clone());
         }
         if warning
+            || (["gamepad", "controller", "joystick", "mouse"]
+                .iter()
+                .any(|device| h.contains(device))
+                && !h.contains("keyboard"))
+            || ["gamepad", "controller", "joystick", "mouse", "pad_"]
+                .iter()
+                .any(|device| lower.starts_with(device))
             || h.contains("troubleshoot")
             || h.contains("whatsnew")
             || h.contains("changelog")

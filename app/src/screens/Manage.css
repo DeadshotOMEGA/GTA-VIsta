@@ -11,7 +11,7 @@
 .managed-card[data-removable] .managed-cover { padding-inline-end: 38px; }
 .managed-card.suggested { border-color: var(--accent-glow); }
 .managed-cover { display: flex; align-items: center; gap: 6px; padding: 16px 16px 10px; flex-wrap: wrap; }
-.managed-cover img { display: block; width: min(112px, 100%); aspect-ratio: 2.15; border-radius: var(--radius-sm); margin-right: auto; }
+.managed-cover img { display: block; width: min(112px, 100%); aspect-ratio: 16 / 9; object-fit: cover; border-radius: var(--radius-sm); margin-right: auto; }
 :is(.featured, .project-card.expanded) .managed-cover img { margin: 0; }
 .managed-cover .art { width: 50px; height: 50px; border-radius: var(--radius-sm); margin-right: auto; }
 .managed-cover .art-glyph { font-size: 26px; }

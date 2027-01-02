@@ -136,7 +136,7 @@ pub fn list(dirs: &DataDirs) -> Result<BTreeMap<String, Appearance>> {
     Ok(records)
 }
 
-// The editor rasterizes clipboard input into a 1075 x 500 JPEG. Check the
+// Accept the current 16:9 crop and covers saved by earlier versions. Check the
 // frame dimensions in the JPEG header, never by scanning for marker bytes
 // inside a metadata segment. Pixel decoding stays in the WebView.
 fn card_jpeg(bytes: &[u8]) -> bool {
@@ -155,9 +155,10 @@ fn card_jpeg(bytes: &[u8]) -> bool {
         remaining = &remaining[2 + length..];
         match marker {
             0xc0 | 0xc2 if !frame && body.len() == 15 => {
+                let height = u16::from_be_bytes([body[1], body[2]]);
+                let width = u16::from_be_bytes([body[3], body[4]]);
                 frame = body[0] == 8
-                    && body[1..3] == 500u16.to_be_bytes()
-                    && body[3..5] == 1075u16.to_be_bytes()
+                    && matches!((width, height), (1280, 720) | (1075, 500))
                     && body[5] == 3;
                 if !frame {
                     return false;
@@ -172,7 +173,7 @@ fn card_jpeg(bytes: &[u8]) -> bool {
 }
 
 fn decode(url: &str) -> Result<Vec<u8>> {
-    let invalid = || Error::Invalid("Expected a 1075 × 500 JPEG up to 1 MiB.".into());
+    let invalid = || Error::Invalid("Expected a 1280 × 720 or 1075 × 500 JPEG up to 1 MiB.".into());
     let data = url
         .strip_prefix(JPEG)
         .filter(|s| s.len() <= MAX_IMAGE.div_ceil(3) * 4)
@@ -291,10 +292,11 @@ mod tests {
     }
 
     // JPEG marker fixture. The local store checks headers, not pixel data.
-    fn jpeg(width: u16, entropy: u8) -> String {
+    fn jpeg(width: u16, height: u16, entropy: u8) -> String {
         let [hi, lo] = width.to_be_bytes();
+        let [hh, hl] = height.to_be_bytes();
         let bytes = [
-            0xff, 0xd8, 0xff, 0xe0, 0, 6, b'J', b'F', b'I', b'F', 0xff, 0xc0, 0, 17, 8, 1, 244, hi,
+            0xff, 0xd8, 0xff, 0xe0, 0, 6, b'J', b'F', b'I', b'F', 0xff, 0xc0, 0, 17, 8, hh, hl, hi,
             lo, 3, 1, 0x22, 0, 2, 0x11, 1, 3, 0x11, 1, 0xff, 0xda, 0, 12, 3, 1, 0, 2, 0x11, 3,
             0x11, 0, 63, 0, entropy, 0xff, 0xd9,
         ];
@@ -325,8 +327,8 @@ mod tests {
     fn replacing_or_resetting_a_field_preserves_the_other() {
         let tmp = tempfile::tempdir().unwrap();
         let dirs = DataDirs::new(tmp.path());
-        let first = jpeg(1075, 1);
-        let second = jpeg(1075, 2);
+        let first = jpeg(1075, 500, 1);
+        let second = jpeg(1280, 720, 2);
         let original = save(&dirs, KEY, art(&first)).unwrap();
         assert!(original.image_revision.is_some());
         let renamed = save(&dirs, KEY, name("Real Car Logos")).unwrap();
@@ -361,7 +363,9 @@ mod tests {
             "data:image/svg+xml;base64,PHN2Zy8+",
             "data:image/jpeg;base64,/9j/wAAB/9k=",
             "data:image/jpeg;base64,/9j/4P//",
-            &jpeg(1200, 1),
+            &jpeg(1200, 500, 1),
+            &jpeg(1280, 500, 1),
+            &jpeg(1075, 720, 1),
             &format!("{JPEG}{}", B64.encode(vec![0; MAX_IMAGE + 1])),
         ] {
             let patch = Patch {
@@ -377,7 +381,7 @@ mod tests {
     fn bad_records_are_isolated_and_repairable() {
         let tmp = tempfile::tempdir().unwrap();
         let dirs = DataDirs::new(tmp.path());
-        let original = save(&dirs, KEY, art(&jpeg(1075, 1))).unwrap();
+        let original = save(&dirs, KEY, art(&jpeg(1280, 720, 1))).unwrap();
         let dir = folder(&dirs).unwrap();
         let path = dir.join(filename(KEY).unwrap());
         fs::write(dir.join(filename("broken").unwrap()), b"{").unwrap();

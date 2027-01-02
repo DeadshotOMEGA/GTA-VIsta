@@ -3,7 +3,7 @@ import test from 'node:test'
 import { centered, decode, frame, HEIGHT, pan, pastedImage, readClipboardImage, WIDTH } from '../src/components/modCrop.ts'
 
 test('Fill covers the card and Fit preserves the whole image at any zoom', () => {
-  assert.equal(WIDTH / HEIGHT, 2.15)
+  assert.equal(WIDTH / HEIGHT, 16 / 9)
   for (const [width, height] of [[600, 1200], [2400, 400], [215, 100], [520, 520], [1, 5000]]) {
     const image = { width, height }
     const fill = frame(image, 100, false)

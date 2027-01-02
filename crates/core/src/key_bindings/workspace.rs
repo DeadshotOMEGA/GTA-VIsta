@@ -509,6 +509,8 @@ pub enum Request {
     Observe {
         id: Option<String>,
         owner: String,
+        #[serde(default)]
+        label: String,
         name: String,
         chord: String,
         context: String,
@@ -562,6 +564,7 @@ pub fn perform(
         Request::Observe {
             id,
             owner,
+            label: custom,
             name,
             chord: raw,
             context,
@@ -571,6 +574,8 @@ pub fn perform(
             let label = chord(&raw).ok_or_else(stale)?.1;
             let p = owner_for(&owner);
             if p.is_none() && !owner.is_empty()
+                || custom.chars().count() > 80
+                || custom.chars().any(char::is_control)
                 || name.trim().is_empty()
                 || name.len() > 320
                 || name.chars().any(char::is_control)
@@ -581,7 +586,9 @@ pub fn perform(
             let date = now();
             let mut e = Entry {
                 id: digest((&owner, &date, &name, &label)),
-                label: p.map(|p| p.label.clone()).unwrap_or_default(),
+                label: p
+                    .map(|p| p.label.clone())
+                    .unwrap_or_else(|| custom.trim().to_owned()),
                 files: provider_files(c, &owner),
                 name: name.trim().into(),
                 owner,
@@ -615,6 +622,9 @@ pub fn perform(
                     && old.name == e.name
                 {
                     old.notes = e.notes;
+                    if old.owner.is_empty() {
+                        old.label = e.label;
+                    }
                 } else {
                     e.id = id;
                     *old = e;

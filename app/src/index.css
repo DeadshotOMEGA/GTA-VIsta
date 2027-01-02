@@ -279,8 +279,12 @@ h3 { font-size: 16px; font-weight: 650; margin: 0; }
 
 /* ---------- Mod page ---------- */
 .mod-page { padding-top: 0; }
-.mod-banner { position: relative; margin: 0 calc(-1 * clamp(24px, 3vw, 42px)); height: 300px; overflow: hidden; isolation: isolate; }
+.mod-banner { position: relative; margin: 0 calc(-1 * clamp(24px, 3vw, 42px)); aspect-ratio: 16 / 9; overflow: hidden; isolation: isolate; }
 .mod-banner > img, .mod-banner > .art { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+:is(.card-img, .mod-banner > img, .managed-cover img)[data-custom] {
+  object-fit: contain;
+  background: var(--bg-raised);
+}
 .mod-banner::after { content: ''; position: absolute; inset: 0; background: linear-gradient(180deg, transparent 0%, var(--bg-raised) 100%); }
 .back { position: absolute; top: 18px; left: 36px; z-index: 2; background: var(--glass); backdrop-filter: blur(12px); border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 0 12px; min-height: 34px; color: var(--text); display: inline-flex; align-items: center; gap: 6px; font-weight: 600; }
 .back:hover { background: var(--surface-2); }
@@ -320,7 +324,7 @@ h3 { font-size: 16px; font-weight: 650; margin: 0; }
 .my-mods .mod-row + .mod-row { border-top: 1px solid var(--border); }
 .my-mods .mod-row:hover { background: var(--accent-soft); }
 .row-thumb .card-img { height: 100%; }
-.row-thumb { width: 40px; height: 40px; flex: none; border-radius: var(--radius-sm); overflow: hidden; }
+.row-thumb { width: 64px; aspect-ratio: 16 / 9; flex: none; border-radius: var(--radius-sm); overflow: hidden; }
 .row-thumb .art { width: 100%; height: 100%; }
 .row-thumb .art-glyph { font-size: 20px; }
 .row-thumb .art-grid { display: none; }

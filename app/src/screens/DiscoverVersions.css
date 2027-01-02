@@ -14,7 +14,6 @@
 }
 .card-meta { display: flex; min-width: 0; }
 .card-meta .by { min-width: 0; }
-.discover-page .card-img { aspect-ratio: 2.32; }
 .discover-page .card-open:has(img[data-custom])::after { display: none; }
 .discover-page .card:hover img.card-img[data-custom] { transform: none; }
 

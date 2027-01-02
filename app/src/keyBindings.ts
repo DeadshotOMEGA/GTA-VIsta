@@ -116,7 +116,13 @@ export function scanIssueSummary(report: Pick<BindingReport, 'scan_issues' | 'sk
   }
 }
 
+export interface ConfigInspection {
+  file: string
+  owner: string | null
+  rows: [string, string][]
+}
 export interface BindingReport {
+  hints?: { owner: string; file: string; chord: string; kind: 'prompt' | 'query' }[]
   workspace?: Workspace
   install_id: string
   fingerprint: string

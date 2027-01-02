@@ -19,6 +19,8 @@ export const keyPages = [
   'Tracking',
   'Edit',
   'Observe',
+  'Inspect',
+  'Hints',
   'README',
   'Export',
   'Discrepancy',
@@ -203,6 +205,7 @@ export function keyFixture({ page, examples, find, all, enterText, boot }) {
       bytes: 329458,
       reused: 0,
       unknown: ['{plugins}/map.asi'],
+      hints: page === 'Keys-Hints' ? [{ owner: project, file: 'map.asi', chord: 'Home', kind: 'query' }] : [],
       uncertain: ['{scripts}/dynamic.luau'],
       actions: second ? [actions[0]] : page === 'Keys-Missing' && scans > 1 ? [] : actions,
       groups: second ? [] : groups,
@@ -252,6 +255,10 @@ export function keyFixture({ page, examples, find, all, enterText, boot }) {
         if (page === 'Keys-Switch' && args.installId === 'example' && scans === 2)
           return { value: wait(900).then(() => r) }
         return send(r)
+      }
+      if (cmd === 'inspect_binding_config') {
+        check(args.installId === 'example' && args.revision === String(revision), 'wrong file inspection scope')
+        return send({ file: 'Demo.ini', owner: null, rows: [['Shortcuts.Map', 'Shift+F6'], ['Open', 'Home']] })
       }
       if (cmd === 'binding_readme') {
         check(args.clue === '#controls--hotkeys' && args.project === project, 'wrong clue')
@@ -375,6 +382,24 @@ export function keyFixture({ page, examples, find, all, enterText, boot }) {
         if (location.search.includes('still')) return
         await click(label('Save as…'))
         check(last.format === 'html' && !last.current, 'wrong scope')
+        return
+      }
+      if (page === 'Keys-Inspect' || page === 'Keys-Hints') {
+        const hint = page === 'Keys-Hints'
+        await click(label(hint ? 'Plugin hints · 1' : 'Inspect config'))
+        if (!hint) {
+          enterText('input[aria-label="Filter results"]', 'Shift')
+          await wait()
+        }
+        check(all('.kb-discovery button').length === 1, 'expected one choice')
+        await click(find('.kb-discovery button'))
+        const chord = hint ? 'Home' : 'Shift+F6'
+        check(!last && find('.kb-picker kbd').textContent === chord, 'inspect should prefill only')
+        if (hint) enterText('.kb-tools input[placeholder="Open menu"]', 'Map')
+        await wait()
+        await click(label('Save binding'))
+        check(last.op === 'observe' && last.name === 'Map' && last.chord === chord, 'save verified observation')
+        check(hint ? last.owner === project : last.label === 'Demo' && last.notes.includes('Shortcuts.Map'), 'preserve source')
         return
       }
       if (page === 'Keys-Observe') {

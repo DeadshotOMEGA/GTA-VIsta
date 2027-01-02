@@ -1,6 +1,6 @@
-// The Discover card uses a 2.15:1 window. Preview and save the same raster.
-export const WIDTH = 1075
-export const HEIGHT = 500
+// Preview and save the same 16:9 raster used by mod covers.
+export const WIDTH = 1280
+export const HEIGHT = 720
 export const centered = { x: 0.5, y: 0.5 }
 export type Position = typeof centered
 type Size = { width: number; height: number }

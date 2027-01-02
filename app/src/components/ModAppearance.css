@@ -31,7 +31,7 @@
 .appearance-crop { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
 .appearance-crop canvas, .crop-placeholder {
   width: 100%;
-  aspect-ratio: 2.15;
+  aspect-ratio: 16 / 9;
   border-radius: var(--radius-sm);
   background: var(--bg-raised);
 }

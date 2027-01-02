@@ -178,8 +178,10 @@ export function useDownloads(installed: Installed | null | undefined) {
     const savedMethod = saved?.find(p => p.inspection?.override_method)?.inspection?.override_method
     const override = app?.method !== undefined && app.method !== 'auto'
       ? app.method : current?.inspection?.override_method ?? savedMethod
-    const method = override && override !== 'auto' ? override : guess.startsWith('portable') ? guess : undefined
-    const portableApplication = isPortableMethod(override)
+    const recordedMethod = installationMethod([], file?.project_link?.method, file?.link?.method, finding?.method)
+    const configuredMethod = override && override !== 'auto' ? override : undefined
+    const portableApplication = isPortableMethod(configuredMethod ?? recordedMethod)
+    const method = configuredMethod ?? (portableApplication ? recordedMethod : guess.startsWith('portable') ? guess : undefined)
     const local = portableApplication ? (present ? portableVersion(app) : undefined)
       : present ? app.version ?? null : app?.active ? (file || finding ? null : undefined) : installedVersion(mod, finding, file)
     const requirements = dependenciesFor(frameworks.isError ? undefined : frameworks.data,

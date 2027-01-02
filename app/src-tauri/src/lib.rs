@@ -2068,6 +2068,7 @@ pub fn run() {
             key_bindings::review_key_binding,
             key_bindings::change_binding,
             key_bindings::binding_readme,
+            key_bindings::inspect_binding_config,
             key_bindings::binding_export,
             key_bindings::binding_folder,
             portable::portable_list,

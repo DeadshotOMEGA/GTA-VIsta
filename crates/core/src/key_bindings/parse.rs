@@ -51,6 +51,7 @@ pub(super) struct Parsed {
     pub unresolved: bool,
     pub overrides: Vec<String>,
     pub saved: Option<String>,
+    pub eat_shift: Option<usize>,
 }
 
 fn disabled(s: &str) -> bool {
@@ -208,8 +209,64 @@ fn fields(input: &str, ext: &str) -> Result<Fields, ()> {
     Ok(fields)
 }
 
+// Resolve device context before interpreting ambiguous names like A, Back or Left.
+fn device_sections(fields: &Fields) -> std::collections::BTreeSet<String> {
+    fields
+        .iter()
+        .filter_map(|(path, value)| {
+            let (section, field) = path.rsplit_once('.').unwrap_or(("", path));
+            (matches!(
+                clean(field).as_str(),
+                "device" | "inputdevice" | "inputtype"
+            ) && matches!(
+                clean(value).as_str(),
+                "gamepad" | "controller" | "pad" | "joystick" | "mouse" | "xinput"
+            ))
+            .then(|| section.to_lowercase())
+        })
+        .collect()
+}
+fn keyboard_field(path: &str, excluded: &std::collections::BTreeSet<String>) -> bool {
+    if excluded.contains("")
+        || path
+            .match_indices('.')
+            .any(|(at, _)| excluded.contains(&path[..at]))
+    {
+        return false;
+    }
+    !path.split('.').any(|part| {
+        let id = clean(part);
+        [
+            "gamepad",
+            "controller",
+            "joystick",
+            "xinput",
+            "mouse",
+            "password",
+            "authkey",
+            "secret",
+            "credential",
+            "token",
+            "apikey",
+            "privatekey",
+            "licensekey",
+            "accesskey",
+        ]
+        .iter()
+        .any(|s| id.contains(s))
+            || id.starts_with("dpad")
+            || id.starts_with("pad")
+            || id.ends_with("button")
+            || part
+                .split(['_', '-', ' '])
+                .any(|s| matches!(s, "pad" | "buttons"))
+            || (id.ends_with("pad") && !id.ends_with("numpad") && !id.ends_with("keypad"))
+    })
+}
+
 fn setting(name: &str, fields: Fields) -> Parsed {
     let mut result = Parsed::default();
+    let excluded = device_sections(&fields);
     let map: BTreeMap<_, _> = fields
         .iter()
         .map(|(k, v)| (k.to_ascii_lowercase(), v.as_str()))
@@ -218,8 +275,36 @@ fn setting(name: &str, fields: Fields) -> Parsed {
         .iter()
         .any(|(k, v)| matches!(k.as_str(), "dev" | "dev.dev" | "developmentmode") && disabled(v));
     for (k, v) in &map {
+        if !keyboard_field(k, &excluded) || (name == "rtxmfg-universal.status.json" && *v == "0") {
+            continue;
+        }
         let (section, field) = k.rsplit_once('.').unwrap_or(("", k));
         let label = clean(field);
+        if name == "persistentcars.ini" && section.is_empty() && field == "menu" {
+            if chord(v).is_some() {
+                result
+                    .facts
+                    .push(Fact::new("openMenu", v, k, "configReadOnly"));
+            }
+            continue;
+        }
+        if name == "rtx40mfg-ui.ini" && k == "overlay.togglekey" {
+            if let Some((_, key)) = super::keyboard::parse(v, true) {
+                result
+                    .facts
+                    .push(Fact::new("mfgMenu", &key, k, "configReadOnly"));
+            }
+            continue;
+        }
+        if name == "settings.ini"
+            && field == "menu_key"
+            && v.eq_ignore_ascii_case("auto")
+            && map.contains_key("noclip_key")
+            && map.contains_key("spooner_key")
+        {
+            result.overrides.push("keroseneAuto".into());
+            continue;
+        }
         if matches!(
             name,
             "status-hud.json" | "status-hud-settings.json" | "status-hud.ini"
@@ -301,7 +386,9 @@ fn setting(name: &str, fields: Fields) -> Parsed {
             })
             .copied()
         };
-        let action = if is_menu {
+        let action = if name == "beige-shapewear-keys.ini" && field == "key" {
+            "openMenu"
+        } else if is_menu {
             "viseMenu"
         } else if matches!(
             field,
@@ -415,15 +502,49 @@ fn mask(line: &str, block: &mut Option<String>) -> String {
 fn script(name: &str, input: &str) -> Result<Parsed, ()> {
     static ASSIGN: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\b([\w.]+)\s*=\s*$").unwrap());
     static CALL: LazyLock<Regex> = LazyLock::new(|| {
-        Regex::new(r"(?i)\b(?:vise\.input\.|input[.:]|keyboard[.:])?(?:just_pressed|just_released|is_pressed|is_down|pressed|is_key_down|is_key_pressed|iskeydown|iskeypressed|iskeyjustpressed|getasynckeystate)\s*\(").unwrap()
+        Regex::new(r"(?i)\b(?:vh\.(?:key_down|key_pressed|hotkey)|(?:vise\.input\.|input[.:]|keyboard[.:])?(?:just_pressed|just_released|is_pressed|is_down|pressed|is_key_down|is_key_pressed|key_is_down|iskeydown|iskeypressed|iskeyjustpressed|getasynckeystate))\s*\(").unwrap()
     });
+    static PAIR: LazyLock<Regex> =
+        LazyLock::new(|| Regex::new(r"^\s*local\s+(\w+)\s*,\s*\w+\s*=(\s*),").unwrap());
     let mut constants = BTreeMap::new();
     let mut result = Parsed::default();
     let mut block = None;
     let status = name == "status-hud.luau";
     let tracker = name == "auto_tracker.luau";
+    let mut eat_pressed = None;
+    let mut eat_branch = false;
+    let mut registered = BTreeMap::new();
     for (i, line) in input.lines().enumerate() {
         let masked = mask(line, &mut block);
+        if name == "eatme.luau" {
+            if masked.contains("vise.input.just_pressed(KEY_EAT)") {
+                eat_pressed = Some(i);
+            }
+            if eat_pressed.is_some_and(|start| i == start + 1) {
+                eat_branch = line
+                    .trim()
+                    .starts_with("if not vise.input.is_down(\"SHIFT\") then");
+            }
+            if eat_branch
+                && eat_pressed.is_some_and(|start| i <= start + 6)
+                && masked.trim() == "throw_meal()"
+            {
+                result.eat_shift = Some(i + 1);
+            }
+        }
+        // In a parallel declaration the first value belongs to the first variable.
+        // Keep the controller half out of the keyboard constant table.
+        if let Some(pair) = PAIR.captures(&masked) {
+            let value = line[pair.get(2).unwrap().range()].trim();
+            constants.remove(&pair[1]);
+            if let Some((_, key)) = literal(value) {
+                if constants.len() >= 4096 {
+                    return Err(());
+                }
+                constants.insert(pair[1].to_owned(), key);
+            }
+            continue;
+        }
         for (pos, _) in masked.match_indices('=') {
             if masked.as_bytes().get(pos + 1) == Some(&b'=') {
                 continue;
@@ -461,6 +582,53 @@ fn script(name: &str, input: &str) -> Result<Parsed, ()> {
             }
         }
         for call in CALL.find_iter(&masked) {
+            if masked[..call.start()].ends_with(['.', ':']) {
+                continue;
+            }
+            let hotkey = call.as_str().to_ascii_lowercase().starts_with("vh.hotkey");
+            if hotkey {
+                let Some(comma) = masked[call.end()..].find(',') else {
+                    result.unresolved = true;
+                    continue;
+                };
+                let at = call.end() + comma;
+                let callback = masked[at + 1..].trim_start();
+                let name = callback
+                    .split(|c: char| !c.is_ascii_alphanumeric() && c != '_' && c != '.')
+                    .next()
+                    .unwrap_or("");
+                let arg = line[call.end()..at].trim();
+                let Some((_, key)) =
+                    literal(arg).or_else(|| constants.get(arg).and_then(|key| chord(key)))
+                else {
+                    result.unresolved = true;
+                    continue;
+                };
+                if name == "nil" {
+                    if let Some(index) = registered.remove(&key) {
+                        let fact: &mut Fact = &mut result.facts[index];
+                        fact.active = false;
+                    }
+                    continue;
+                }
+                if !safe_label(name) {
+                    result.unresolved = true;
+                    continue;
+                }
+                let action = if name == "function" {
+                    "luaHotkey"
+                } else {
+                    name
+                };
+                let mut f = Fact::new(action, &key, &format!("L{}", i + 1), "script");
+                f.context = "unknown";
+                registered.insert(key, result.facts.len());
+                result.facts.push(f);
+                if result.facts.len() > 4096 {
+                    return Err(());
+                }
+                continue;
+            }
             let Some(len) = masked[call.end()..].find(')') else {
                 result.unresolved = true;
                 continue;
@@ -475,7 +643,7 @@ fn script(name: &str, input: &str) -> Result<Parsed, ()> {
             let binding = if let Some(value) = var {
                 chord(value)
             } else if arg.starts_with(['"', '\'']) {
-                chord(arg.trim_matches(['"', '\'']))
+                literal(arg)
             } else if arg.starts_with("0x") || arg.parse::<u8>().is_ok() {
                 super::keyboard::parse(arg, true)
             } else {
@@ -495,6 +663,11 @@ fn script(name: &str, input: &str) -> Result<Parsed, ()> {
                 .filter(|s| safe_label(s) && !s.contains(' '));
             let action = if tracker && key == 10 {
                 "snapshot"
+            } else if name == "true_hulls.luau"
+                && arg == "KEY"
+                && masked.contains("UI.input.combo(")
+            {
+                "openMenu"
             } else if let Some(handler) = handler {
                 handler
             } else if var.is_some() {
@@ -537,6 +710,11 @@ fn script(name: &str, input: &str) -> Result<Parsed, ()> {
         return Err(());
     }
     Ok(result)
+}
+
+fn literal(raw: &str) -> Option<(super::keyboard::KeyId, String)> {
+    let quote = raw.chars().next().filter(|c| matches!(c, '"' | '\''))?;
+    chord(raw.strip_prefix(quote)?.strip_suffix(quote)?)
 }
 
 fn guide(name: &str, input: &str) -> Result<Parsed, ()> {
@@ -603,4 +781,49 @@ pub(super) fn parse(name: &str, ext: &str, input: &str) -> Result<Parsed, ()> {
         "md" | "txt" => guide(name, input),
         _ => Ok(setting(name, fields(input, ext)?)),
     }
+}
+
+// The user chose one file. Relax the field-name heuristic, never the keyboard
+// grammar. Do not return raw values, unrelated settings or absolute paths.
+pub(super) fn inspect(input: &str, name: &str, ext: &str) -> Result<Vec<(String, String)>, ()> {
+    let input = input.trim_start_matches('\u{feff}');
+    if input.contains('\0') || input.lines().any(|l| l.len() > 16384) {
+        return Err(());
+    }
+    let mut rows = Vec::new();
+    let fields = fields(input, ext)?;
+    let excluded = device_sections(&fields);
+    // Preserve split modifier flags and project-specific virtual key formats.
+    let known: BTreeMap<_, _> = setting(name, fields.clone())
+        .facts
+        .into_iter()
+        .map(|fact| (fact.selector, fact.value))
+        .collect();
+    for (path, value) in fields {
+        let lower = path.to_ascii_lowercase();
+        let field = lower.rsplit('.').next().unwrap_or("");
+        if !safe_label(&path)
+            || !keyboard_field(&lower, &excluded)
+            || matches!(
+                field,
+                "active"
+                    | "enabled"
+                    | "version"
+                    | "name"
+                    | "ctrl"
+                    | "alt"
+                    | "shift"
+                    | "id"
+                    | "action"
+                    | "context"
+            )
+            || (value.parse::<u32>().is_ok() && !field.contains("key") && !field.ends_with("vk"))
+        {
+            continue;
+        }
+        if let Some((_, key)) = setting_chord(&lower, known.get(&lower).unwrap_or(&value)) {
+            rows.push((path, key));
+        }
+    }
+    Ok(rows)
 }

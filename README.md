@@ -1,6 +1,12 @@
 # GTA VIsta
 
-GTA VIsta is an independent Windows mod manager based on [aVIary](https://github.com/CrumbleCode/aVIary). Preview 33 runs on Windows x64. Starting with 0.1.1-preview.31 the desktop interface and installer use English only. Its installer is for local testing and automatic application updates are disabled.
+GTA VIsta is an independent Windows x64 mod manager based on [aVIary](https://github.com/CrumbleCode/aVIary). Choose the installer or portable ZIP from the [latest release](https://github.com/DeadshotOMEGA/GTA-VIsta/releases/latest). Automatic application updates are disabled.
+
+## Keyboard discovery in 0.2.4
+
+For missing keyboard shortcuts, [inspect a configuration file, review plugin hints or record an observation](docs/keyboard-discovery.md). VIsta keeps these checks local. The scanner recognizes more Lua and Luau shortcuts and filters out controller and mouse settings.
+
+Custom covers now use a 16:9 frame. VIsta also recognizes the portable installation method saved with a project or file.
 
 ## [Keyboard groups and linked LootGoblin settings in Preview 33](docs/preview-33.md)
 

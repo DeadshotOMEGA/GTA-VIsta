@@ -8,6 +8,7 @@ fn observe(w: &World) -> Report {
     keys::apply_reviews(&w.session, &mut r, true).unwrap();
     r
 }
+mod discovery;
 mod preview30;
 fn world() -> World {
     let w = World::new();

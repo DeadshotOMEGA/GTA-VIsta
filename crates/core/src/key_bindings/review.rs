@@ -7,6 +7,18 @@ use serde::Deserialize;
 use std::io::ErrorKind;
 
 pub(super) fn separate(a: &Action, b: &Action) -> bool {
+    // EatMe explicitly branches on Shift inside one key press handler.
+    if a.owner_path == b.owner_path
+        && a.provider.eq_ignore_ascii_case("eatme.luau")
+        && matches!(
+            (a.name.as_str(), b.name.as_str()),
+            ("eatNext", "throwMeal") | ("throwMeal", "eatNext")
+        )
+        && (a.chord.strip_prefix("Shift+") == Some(&b.chord)
+            || b.chord.strip_prefix("Shift+") == Some(&a.chord))
+    {
+        return true;
+    }
     if a.chord != b.chord && a.chord.contains('+') && b.chord.contains('+') {
         return true;
     }

@@ -57,6 +57,7 @@ fn stage_report(path: PathBuf) -> Report {
         excluded: vec![],
         inventory_gap: false,
         owners: BTreeMap::new(),
+        plugins: vec![],
         siblings: BTreeMap::new(),
         runner: Owner {
             label: String::new(),
@@ -72,6 +73,7 @@ fn stage_report(path: PathBuf) -> Report {
         vise: None,
         lootgoblin: Ok(None),
         vodka: false,
+        lmb: false,
         root_hash: String::new(),
         ignore_path: None,
     };

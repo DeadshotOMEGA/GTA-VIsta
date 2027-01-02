@@ -13,6 +13,11 @@ fn scope(ctx: &Context, token: &str) -> Option<String> {
             return None;
         }
         &ctx.lootgoblin.as_ref().ok()?.as_ref()?.root
+    } else if source == "{lmb}" && ctx.lmb && file == "data/achievements/config.ini" {
+        &ctx.roots
+            .iter()
+            .find(|(_, label, _)| label == "{runner}")?
+            .0
     } else {
         &ctx.roots.iter().find(|(_, label, _)| label == source)?.0
     };

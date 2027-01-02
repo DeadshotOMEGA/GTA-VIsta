@@ -166,6 +166,37 @@ use tauri_plugin_dialog::DialogExt;
 use tauri_plugin_opener::OpenerExt;
 
 #[tauri::command]
+pub(super) async fn inspect_binding_config(
+    window: tauri::WebviewWindow,
+    app: AppState<'_>,
+    install_id: String,
+    revision: String,
+) -> Res<Option<keys::Inspection>> {
+    let app = app.inner().clone();
+    blocking(move || {
+        let Some(file) = window
+            .dialog()
+            .file()
+            .set_parent(&window)
+            .set_title("GTA VIsta · Key Bindings")
+            .add_filter(
+                "INI, CFG, JSON, TOML, XML",
+                &["ini", "cfg", "json", "toml", "xml"],
+            )
+            .blocking_pick_file()
+        else {
+            return Ok(None);
+        };
+        let path = file.into_path().map_err(|e| e.to_string())?;
+        let ctx = app.keys.get(&lock(&app.session), &install_id, &revision)?;
+        let result = keys::inspect_config(&ctx, &path)?;
+        app.keys.get(&lock(&app.session), &install_id, &revision)?;
+        Ok(Some(result))
+    })
+    .await
+}
+
+#[tauri::command]
 pub(super) async fn change_binding(
     app: AppState<'_>,
     install_id: String,

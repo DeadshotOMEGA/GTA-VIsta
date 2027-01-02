@@ -439,7 +439,9 @@ function appearanceFixture(page, mod) {
       const cover = () => card(alias)?.querySelector('img.card-img')
       const checkCover = async () => {
         await decoded(() => cover()?.naturalWidth)
-        check(cover()?.src === image && cover().naturalWidth === 1075 && cover().naturalHeight === 500, 'Wrong card art or size')
+        const [width, height] = restored ? [1075, 500] : [1280, 720]
+        check(cover()?.src === image && cover().naturalWidth === width && cover().naturalHeight === height, 'Wrong card art or size')
+        check(getComputedStyle(cover()).objectFit === 'contain', 'Custom card art is clipped')
         check(card(alias).querySelector('[data-status=staged]'), 'Staged package no longer matched')
         check(all('.discover-page .card img.card-img').length === 1, 'Applied image to unrelated mods')
       }
@@ -483,9 +485,11 @@ function appearanceFixture(page, mod) {
           const preview = find('.appearance-crop canvas')
           return preview.getContext('2d').getImageData(preview.width / 2, 0, 1, 1).data[0]
         }
-        check(skyRed() > 60, 'Fill should crop the top of a square image')
+        const cropTop = Math.round((canvas.height - canvas.width * 9 / 16) / 2)
+        const sourceRed = y => ctx.getImageData(canvas.width / 2, y, 1, 1).data[0]
+        check(Math.abs(skyRed() - sourceRed(cropTop)) < 4, 'Fill should center the 16:9 crop')
         await action('Fit')
-        check(skyRed() < 40, 'Fit did not include the full image')
+        check(Math.abs(skyRed() - sourceRed(0)) < 4, 'Fit did not include the full image')
         await action('Save image')
         check(image && name === alias, 'Missing fitted artwork')
         await action('Reset image')

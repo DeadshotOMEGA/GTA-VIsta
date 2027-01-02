@@ -119,7 +119,7 @@ Copy an image, open the project in Mod Library and choose **Paste image**. If au
 
 - **Fill** covers the card. Drag or use the arrow keys to position the image and adjust the zoom.
 - **Fit** keeps the whole image visible with a softened background.
-- **Save image** stores the [preview](https://github.com/DeadshotOMEGA/GTA-VIsta/blob/49d26447e87db59f2539a428a1202c423e60d4eb/docs/preview-19-crop.png) as a 1075 × 500 JPEG. **Reset image** restores the original cover or letter. **Rename → Reset name** restores the catalog name independently.
+- **Save image** stores the preview as a 1280 × 720 JPEG. Existing 1075 × 500 covers still work. **Reset image** restores the original cover or letter. **Rename → Reset name** restores the catalog name independently.
 
 The display name and finished cover stay on this PC under `%LOCALAPPDATA%\GTAVista\appearance` (or the configured VIsta home). They follow the catalog key across refreshes and versions. VIsta leaves repository links, filenames, staging folders and installation records alone. The screenshots use example data.
 
